@@ -32,6 +32,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onDeleteSubmission,
 }) => {
   const [activeTab, setActiveTab] = useState<'upload' | 'manage' | 'analytics'>('upload');
+  const [deleteSetTarget, setDeleteSetTarget] = useState<ExamSet | null>(null);
 
   // 등록된 고유 Unit 목록
   const units = Array.from(new Set(allQuestions.map((q) => q.unit))).filter(Boolean);
@@ -218,11 +219,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`'${set.title}' 세트를 정말 삭제하시겠습니까?`)) {
-                            onDeleteExamSet(set.id);
-                          }
-                        }}
+                        onClick={() => setDeleteSetTarget(set)}
                         className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700 font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -243,6 +240,36 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           submissions={submissions}
           onDeleteSubmission={onDeleteSubmission}
         />
+      )}
+
+      {deleteSetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">문제 세트를 삭제할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              <strong className="text-slate-800">{deleteSetTarget.title}</strong> 세트와 포함된 문항이 목록에서 제거됩니다.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteSetTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteExamSet(deleteSetTarget.id);
+                  setDeleteSetTarget(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+              >
+                삭제하기
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

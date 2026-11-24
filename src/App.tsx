@@ -27,6 +27,11 @@ export const App: React.FC = () => {
   const [activeExamTitle, setActiveExamTitle] = useState<string>('');
   const [activeExamMode, setActiveExamMode] = useState<'random_shuffle' | 'incorrect_quest'>('random_shuffle');
   const [currentSubmission, setCurrentSubmission] = useState<StudentSubmission | null>(null);
+  const [resumeDraft, setResumeDraft] = useState<{
+    title: string;
+    mode: 'random_shuffle' | 'incorrect_quest';
+    questionIds: string[];
+  } | null>(null);
 
   // 데이터 로드
   const loadData = async () => {
@@ -42,6 +47,38 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (allQuestions.length === 0) return;
+
+    let latest: {
+      key: string;
+      savedAt: string;
+      title: string;
+      mode: 'random_shuffle' | 'incorrect_quest';
+      questionIds: string[];
+    } | null = null;
+
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key?.startsWith('pungmoon_exam_draft_v1:')) continue;
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(key) || '{}');
+        if (!draft.savedAt || !draft.questionIds || !draft.title) continue;
+        if (!latest || draft.savedAt > latest.savedAt) {
+          latest = { key, savedAt: draft.savedAt, title: draft.title, mode: draft.mode, questionIds: draft.questionIds };
+        }
+      } catch {
+        // Ignore malformed draft entries.
+      }
+    }
+
+    setResumeDraft(latest ? {
+      title: latest.title,
+      mode: latest.mode,
+      questionIds: latest.questionIds,
+    } : null);
+  }, [allQuestions, studentView]);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -71,6 +108,16 @@ export const App: React.FC = () => {
 
   // 학생 시험 시작 (랜덤 셔플 or 오답 퀘스트)
   const handleStartExam = (questions: Question[], title: string, mode: 'random_shuffle' | 'incorrect_quest') => {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (!key?.startsWith('pungmoon_exam_draft_v1:')) continue;
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(key) || '{}');
+        if (draft.title === title) sessionStorage.removeItem(key);
+      } catch {
+        sessionStorage.removeItem(key);
+      }
+    }
     setActiveQuestions(questions);
     setActiveExamTitle(title);
     setActiveExamMode(mode);
@@ -102,6 +149,20 @@ export const App: React.FC = () => {
     }
     const title = `[오답 완전 정복] ${studentName} 학생의 잔여 오답 정복 (${incorrectQuestions.length}제)`;
     handleStartExam(incorrectQuestions, title, 'incorrect_quest');
+  };
+
+  const handleResumeDraft = () => {
+    if (!resumeDraft) return;
+    const questionMap = new Map(allQuestions.map((question) => [question.id, question]));
+    const restoredQuestions = resumeDraft.questionIds
+      .map((questionId) => questionMap.get(questionId))
+      .filter((question): question is Question => Boolean(question));
+    if (restoredQuestions.length === 0) return;
+    setActiveQuestions(restoredQuestions);
+    setActiveExamTitle(resumeDraft.title);
+    setActiveExamMode(resumeDraft.mode);
+    setStudentView('exam');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // 세트 등록 (선생님 모드)
@@ -151,6 +212,18 @@ export const App: React.FC = () => {
                 submissions={submissions}
                 onViewSubmission={handleViewSubmission}
                 onOpenTeacherMode={() => setIsPasswordModalOpen(true)}
+                resumeDraft={resumeDraft}
+                onResumeDraft={handleResumeDraft}
+                onDiscardDraft={() => {
+                  if (!resumeDraft) return;
+                  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                    const key = sessionStorage.key(i);
+                    if (key?.startsWith('pungmoon_exam_draft_v1:') && sessionStorage.getItem(key)?.includes(resumeDraft.title)) {
+                      sessionStorage.removeItem(key);
+                    }
+                  }
+                  setResumeDraft(null);
+                }}
               />
             )}
 

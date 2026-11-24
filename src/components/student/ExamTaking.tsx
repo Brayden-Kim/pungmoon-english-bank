@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Question, QuestionGradingResult, StudentSubmission, ScrambleQuestion, GrammarSelectQuestion } from '../../types/exam';
 import { MultipleChoiceItem } from './MultipleChoiceItem';
 import { ScrambleItem } from './ScrambleItem';
@@ -31,12 +31,69 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
   onComplete,
   onExit,
 }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, any>>({});
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const draftKey = `pungmoon_exam_draft_v1:${studentName}:${title}`;
 
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey) || '{}');
+      return typeof draft.currentIndex === 'number'
+        ? Math.max(0, Math.min(draft.currentIndex, questions.length - 1))
+        : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [answers, setAnswers] = useState<Record<string, any>>(() => {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey) || '{}');
+      return draft.answers && typeof draft.answers === 'object' ? draft.answers : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showExitModal, setShowExitModal] = useState(false);
   const currentQuestion: Question | undefined = questions[currentIndex];
   const totalCount = questions.length;
+
+  useEffect(() => {
+    sessionStorage.setItem(draftKey, JSON.stringify({
+      currentIndex,
+      answers,
+      title,
+      mode,
+      questionIds: questions.map((question) => question.id),
+      savedAt: new Date().toISOString(),
+    }));
+  }, [draftKey, currentIndex, answers, title, mode, questions]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (showConfirmModal || showExitModal) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setCurrentIndex((prev) => Math.max(0, prev - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setCurrentIndex((prev) => Math.min(totalCount - 1, prev + 1));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showConfirmModal, showExitModal, totalCount]);
 
   if (!currentQuestion) {
     return (
@@ -62,6 +119,9 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
 
   const answeredCount = questions.filter(isQuestionAnswered).length;
   const progressPercent = Math.round(((currentIndex + 1) / totalCount) * 100);
+  const unansweredIndices = questions
+    .map((question, index) => (!isQuestionAnswered(question) ? index : -1))
+    .filter((index) => index >= 0);
 
   const handleUpdateAnswer = (val: any) => {
     setAnswers((prev) => ({
@@ -72,6 +132,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
 
   // 자동 채점 및 제출
   const handleSubmitExam = () => {
+    sessionStorage.removeItem(draftKey);
     let correctCount = 0;
 
     const questionResults: QuestionGradingResult[] = questions.map((q) => {
@@ -154,7 +215,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onExit}
+            onClick={() => setShowExitModal(true)}
             className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
             title="시험 나가기"
           >
@@ -191,7 +252,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
         <div className="flex items-center justify-between text-xs sm:text-sm font-semibold">
           <div className="flex items-center gap-2">
             <span className="text-slate-600">
-              문항 <strong className="text-blue-600">{currentIndex + 1}</strong> / {totalCount}
+            문항 <strong className="text-blue-600">{currentIndex + 1}</strong> / {totalCount}
             </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
               {currentQuestion.unit} · {currentQuestion.passageTitle}
@@ -269,7 +330,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
       </div>
 
       {/* Bottom Sticky Action Navigation */}
-      <div className="sticky bottom-4 z-20 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-lg">
+      <div className="sticky bottom-3 sm:bottom-4 z-20 flex items-center justify-between gap-2 sm:gap-3 bg-white/95 backdrop-blur-md p-2.5 sm:p-4 rounded-2xl border border-slate-200 shadow-lg pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
@@ -318,6 +379,24 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
                 총 {totalCount}문항 중 <strong className="text-amber-600">{totalCount - answeredCount}문항</strong>에 아직 답을 선택하지 않았습니다. 그래도 제출하시겠습니까?
               </p>
             </div>
+            {unansweredIndices.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {unansweredIndices.map((index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => {
+                      setCurrentIndex(index);
+                      setShowConfirmModal(false);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-9 h-9 rounded-lg border border-amber-200 bg-amber-50 text-xs font-black text-amber-700 hover:bg-amber-100"
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2 pt-2">
               <button
                 type="button"
@@ -335,6 +414,42 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
                 className="flex-1 py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-md shadow-amber-500/20"
               >
                 그냥 제출하기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Exit Confirmation Modal */}
+      {showExitModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <ArrowLeft className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-lg text-slate-900">시험을 나가시겠습니까?</h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                답안은 이 화면을 나가도 임시 저장되며, 다음에 다시 들어오면 이어서 풀 수 있습니다.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExitModal(false)}
+                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                계속 풀기
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitModal(false);
+                  onExit();
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
+              >
+                시험 나가기
               </button>
             </div>
           </div>

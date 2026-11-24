@@ -23,6 +23,9 @@ interface StudentHomeProps {
   submissions: StudentSubmission[];
   onViewSubmission: (sub: StudentSubmission) => void;
   onOpenTeacherMode?: () => void;
+  resumeDraft?: { title: string; mode: 'random_shuffle' | 'incorrect_quest'; questionIds: string[] } | null;
+  onResumeDraft?: () => void;
+  onDiscardDraft?: () => void;
 }
 
 // 피셔-예이츠 셔플 알고리즘
@@ -43,6 +46,9 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
   submissions,
   onViewSubmission,
   onOpenTeacherMode,
+  resumeDraft,
+  onResumeDraft,
+  onDiscardDraft,
 }) => {
   const [nameInput, setNameInput] = useState(studentName);
   const [nameError, setNameError] = useState(false);
@@ -140,6 +146,34 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 sm:py-12 space-y-10 animate-in fade-in duration-200">
+      {resumeDraft && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5">
+          <div>
+            <div className="text-sm font-black text-amber-900">이전 시험이 임시 저장되어 있습니다</div>
+            <div className="text-xs text-amber-700 mt-1 line-clamp-1">{resumeDraft.title}</div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onDiscardDraft && (
+              <button
+                type="button"
+                onClick={onDiscardDraft}
+                className="px-3 py-2 rounded-xl border border-amber-200 text-xs font-bold text-amber-800 hover:bg-white"
+              >
+                저장 삭제
+              </button>
+            )}
+            {onResumeDraft && (
+              <button
+                type="button"
+                onClick={onResumeDraft}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm"
+              >
+                이어서 풀기
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* Hero Welcome Banner */}
       <div className="relative overflow-hidden bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 rounded-3xl p-6 sm:p-10 text-white shadow-xl shadow-blue-500/10">
         <div className="relative z-10 max-w-2xl space-y-4">
@@ -175,6 +209,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                   onChange={(e) => {
                     setNameInput(e.target.value);
                     if (nameError) setNameError(false);
+                    if (e.target.value.trim()) onStudentNameChange(e.target.value.trim());
                   }}
                   onBlur={() => {
                     if (nameInput.trim()) onStudentNameChange(nameInput.trim());
@@ -184,17 +219,6 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                   }`}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (nameInput.trim()) {
-                    onStudentNameChange(nameInput.trim());
-                  }
-                }}
-                className="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow-md transition-all active:scale-98 cursor-pointer shrink-0"
-              >
-                이름 확인
-              </button>
             </div>
             {nameError && (
               <p className="text-rose-200 text-xs font-semibold mt-1.5 animate-pulse">

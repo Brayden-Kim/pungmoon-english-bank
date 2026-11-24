@@ -19,15 +19,21 @@ export const MultipleChoiceItem: React.FC<MultipleChoiceItemProps> = ({
     <div className="space-y-6">
       {/* Passage box */}
       {question.passage && (
-        <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-5 sm:p-6 text-slate-800 leading-relaxed font-sans text-sm sm:text-base shadow-xs select-text">
-          <div className="text-xs font-bold text-blue-600 mb-2.5 flex items-center gap-1.5 uppercase tracking-wide">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-            Passage 지문
+        <details className="group bg-slate-50 border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
+          <summary className="list-none cursor-pointer px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-xs font-bold text-blue-700 select-none">
+            <span className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+              Passage 지문
+            </span>
+            <span className="text-[11px] font-semibold text-slate-400 group-open:hidden">눌러서 펼치기</span>
+            <span className="text-[11px] font-semibold text-slate-400 hidden group-open:inline">접기</span>
+          </summary>
+          <div className="px-4 sm:px-5 pb-5 pt-1 text-slate-800 leading-relaxed font-sans text-sm sm:text-base select-text">
+            <div className="whitespace-pre-line leading-7 text-slate-800 font-normal">
+              {question.passage}
+            </div>
           </div>
-          <div className="whitespace-pre-line leading-7 text-slate-800 font-normal">
-            {question.passage}
-          </div>
-        </div>
+        </details>
       )}
 
       {/* Question text */}

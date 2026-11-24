@@ -26,6 +26,7 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
   const [selectedMode, setSelectedMode] = useState<string>('all');
   const [searchName, setSearchName] = useState<string>('');
   const [activeModalSub, setActiveModalSub] = useState<StudentSubmission | null>(null);
+  const [deleteSubmissionTarget, setDeleteSubmissionTarget] = useState<StudentSubmission | null>(null);
 
   // 필터링된 제출 데이터
   const filteredSubmissions = submissions.filter((sub) => {
@@ -205,11 +206,7 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                         {onDeleteSubmission && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm('이 응시 기록을 삭제하시겠습니까?')) {
-                                onDeleteSubmission(sub.id);
-                              }
-                            }}
+                            onClick={() => setDeleteSubmissionTarget(sub)}
                             className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
                             title="기록 삭제"
                           >
@@ -298,6 +295,36 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                 className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
               >
                 닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteSubmissionTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">응시 기록을 삭제할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {deleteSubmissionTarget.studentName} 학생의 <strong>{deleteSubmissionTarget.totalScore}점</strong> 기록이 목록에서 제거됩니다.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteSubmissionTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteSubmission?.(deleteSubmissionTarget.id);
+                  setDeleteSubmissionTarget(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+              >
+                삭제하기
               </button>
             </div>
           </div>
