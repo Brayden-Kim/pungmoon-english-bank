@@ -6,13 +6,13 @@ import {
   getCategoryMeta,
   getQuestionCategory,
 } from '../../utils/questionCategory';
+import { PassageContent, hasPassageContent } from './PassageContent';
 import confetti from 'canvas-confetti';
 import { 
   Trophy, 
   CheckCircle2, 
   XCircle, 
   Sparkles, 
-  Lightbulb, 
   RotateCcw, 
   Home, 
   Calendar, 
@@ -194,7 +194,7 @@ export const ExamResult: React.FC<ExamResultProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-600" />
-            <span>문항별 정오답 및 선생님의 '왜?' 코칭 해설</span>
+            <span>문항별 채점 결과 및 정답 확인</span>
           </h3>
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
@@ -304,7 +304,7 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                 <div className="space-y-3 mb-5">
                   {result.rawQuestion.type === 'multiple_choice' && (
                     <>
-                      {result.rawQuestion.passage && (
+                      {hasPassageContent(result.rawQuestion) && (
                         <div className={`rounded-xl border overflow-hidden ${
                           isCorrect ? 'bg-slate-50 border-slate-200/80' : 'bg-rose-50/30 border-rose-200'
                         }`}>
@@ -316,8 +316,8 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                             <span>지문 원문 · {passageRef}</span>
                             <span className="text-[11px] font-bold opacity-80">{categoryMeta.label}</span>
                           </div>
-                          <div className="p-4 text-xs sm:text-sm text-slate-700 leading-relaxed font-sans max-h-52 overflow-y-auto whitespace-pre-line">
-                            {result.rawQuestion.passage}
+                          <div className="p-4 max-h-60 overflow-y-auto">
+                            <PassageContent question={result.rawQuestion} compact />
                           </div>
                         </div>
                       )}
@@ -369,7 +369,7 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                 </div>
 
                 {/* Compare: Student Answer vs Correct Answer */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className={`p-4 rounded-2xl border ${isCorrect ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'}`}>
                     <div className="flex items-center gap-1.5 text-xs font-bold mb-1 text-slate-600">
                       <HelpCircle className="w-3.5 h-3.5" />
@@ -383,22 +383,11 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                   <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200">
                     <div className="flex items-center gap-1.5 text-xs font-bold mb-1 text-blue-700">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>선생님의 실제 정답</span>
+                      <span>실제 정답</span>
                     </div>
                     <div className="text-sm sm:text-base font-bold text-blue-950 break-words">
                       {String(result.correctAnswer)}
                     </div>
-                  </div>
-                </div>
-
-                {/* Coaching Explanation Box */}
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5">
-                  <div className="flex items-center gap-2 text-xs font-black text-blue-700 uppercase tracking-wide mb-2.5">
-                    <Lightbulb className="w-4 h-4 text-amber-500 fill-amber-100" />
-                    <span>선생님의 '왜?' 구문 & 어법 코칭 해설</span>
-                  </div>
-                  <div className="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed font-sans font-normal">
-                    {result.explanation || '등록된 해설이 없습니다.'}
                   </div>
                 </div>
               </div>

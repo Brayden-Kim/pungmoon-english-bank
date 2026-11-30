@@ -758,7 +758,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
               <Award className="w-5 h-5 text-amber-500" />
-              <span>최근 응시 성적 및 '왜?' 코칭 다시보기</span>
+              <span>최근 응시 성적 및 채점 결과 다시보기</span>
             </h3>
             <span className="text-xs text-slate-400">총 {studentSubmissions.length}회 기록</span>
           </div>
@@ -797,7 +797,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                     onClick={() => onViewSubmission(sub)}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-blue-400 text-xs font-semibold text-slate-700 hover:text-blue-600 bg-white transition-all cursor-pointer"
                   >
-                    해설 보기
+                    결과 보기
                   </button>
                 </div>
               </div>

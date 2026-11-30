@@ -7,7 +7,7 @@ export interface BaseQuestion {
   passageTitle: string; // 예: "Unit 16 - 01번"
   type: QuestionType;
   subType: string; // 수능 8대 유형(제목, 주제, 밑줄 함축의미, 순서배열, 문장삽입, 빈칸추론, 지문요약, 적절한 어휘) 또는 서술형
-  explanation: string; // 구문 독해 및 '왜?' 코칭 해설
+  explanation?: string;
   category?: QuestionCategory; // 교과서 / 부교재 / 모의고사 / 기타
 }
 
@@ -15,8 +15,13 @@ export interface MultipleChoiceQuestion extends BaseQuestion {
   type: 'multiple_choice';
   passage: string;
   question: string;
-  options: string[]; // 5개 선지
-  answer: number; // 0 ~ 4 인덱스
+  options: string[]; // 2 ~ 5개 선지
+  answer: number; // 0 ~ (options.length - 1) 인덱스
+  summary?: string;
+  givenText?: string;
+  paragraphs?: Record<string, string>;
+  givenSentence?: string;
+  underlined?: string;
 }
 
 export interface ScrambleQuestion extends BaseQuestion {
@@ -51,7 +56,7 @@ export interface QuestionGradingResult {
   isCorrect: boolean;
   studentAnswer: any;
   correctAnswer: any;
-  explanation: string;
+  explanation?: string;
   rawQuestion: Question;
 }
 

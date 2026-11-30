@@ -17,52 +17,32 @@ interface JsonUploaderProps {
   onExamSetRegistered: (newSet: ExamSet) => Promise<void> | void;
 }
 
-const SAMPLE_TEMPLATE = `[
-  {
-    "id": "q-sample-01",
-    "unit": "Unit 16",
-    "passageTitle": "Unit 16 - 01번 (지식의 착각)",
-    "type": "multiple_choice",
-    "subType": "빈칸추론",
-    "passage": "Most people believe that they understand the world... collaborative division of cognitive labor leads us to ________________.",
-    "question": "다음 빈칸에 들어갈 말로 가장 적절한 것은?",
-    "options": [
-      "distrust the collective wisdom of specialists",
-      "overestimate our individual intellectual competence",
-      "refuse to cooperate with others",
-      "strive to become independent learners",
-      "accurately assess our own depth of understanding"
-    ],
-    "answer": 1,
-    "explanation": "[정답 분석]\\n정답: ② overestimate...\\n💡 왜 이 답일까요? 타인의 지식을 자신의 것으로 착각하는 인지적 분업의 결과입니다."
-  },
-  {
-    "id": "q-sample-02",
-    "unit": "Unit 16",
-    "passageTitle": "Unit 16 - 01번 서술형 영작",
-    "type": "scramble",
-    "subType": "서술형-문장배열",
-    "korean": "우리는 단순히 다른 사람들에게 의존할 수 있기 때문에 우리 스스로 모든 세부 사항을 알 필요가 거의 없다.",
-    "chunks": ["We", "rarely need", "to know", "all the details", "ourselves", "because", "we can", "simply rely", "on others."],
-    "answer": "We rarely need to know all the details ourselves because we can simply rely on others.",
-    "explanation": "[어법 코칭]\\n준부정어 rarely의 위치와 강조를 위한 재귀대명사 ourselves 용법입니다."
-  },
-  {
-    "id": "q-sample-03",
-    "unit": "Unit 16",
-    "passageTitle": "Unit 16 - 01번 어법 선택",
-    "type": "grammar_select",
-    "subType": "서술형-어법선택",
-    "sentenceParts": [
-      "This persistent illusion persists because we mistake the knowledge that ",
-      " in other people for our own, which ultimately ",
-      " us to misjudge."
-    ],
-    "choices": [["resides", "reside"], ["leads", "lead"]],
-    "answers": ["resides", "leads"],
-    "explanation": "[어법 코칭]\\n1. 선행사 the knowledge가 단수이므로 resides\\n2. 앞 절 전체를 받는 계속적 용법의 which는 단수이므로 leads"
-  }
-]`;
+const SAMPLE_TEMPLATE = `{
+  "course": "Lesson 3. How Textiles Weave the World",
+  "passages": [
+    {
+      "passage_id": "L3-01",
+      "title": "Lesson 3. How Textiles Weave the World (도입)",
+      "original_text": "We live surrounded by cloth. Wearing clothes is a specifically human characteristic, and most human societies use some form of clothing.",
+      "questions": [
+        {
+          "number": 1,
+          "type": "주제",
+          "question": "다음 글의 주제로 가장 적절한 것은?",
+          "passage": "We live surrounded by cloth. Wearing clothes is a specifically human characteristic, and most human societies use some form of clothing.",
+          "options": [
+            "disadvantages of using artificial cloth in modern societies",
+            "how textiles and clothing accompany human life and shape civilization",
+            "differences between funeral shrouds and everyday garments",
+            "why early humans preferred natural fibers over synthetic ones",
+            "methods for preserving ancient textiles in museums"
+          ],
+          "answer": 2
+        }
+      ]
+    }
+  ]
+}`;
 
 export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered }) => {
   const [title, setTitle] = useState('');
@@ -138,9 +118,14 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
       const sc = taggedQuestions.filter((q) => q.type === 'scramble').length;
       const gs = taggedQuestions.filter((q) => q.type === 'grammar_select').length;
       const units = Array.from(new Set(taggedQuestions.map((q) => q.unit))).join(', ');
+      const typeParts = [
+        mc > 0 ? `객관식 ${mc}개` : null,
+        sc > 0 ? `문장배열 ${sc}개` : null,
+        gs > 0 ? `어법선택 ${gs}개` : null,
+      ].filter(Boolean).join(', ');
 
       setSuccessInfo(
-        `🎉 총 ${taggedQuestions.length}문항 (객관식 ${mc}개, 문장배열 ${sc}개, 어법선택 ${gs}개 / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
+        `🎉 총 ${taggedQuestions.length}문항 (${typeParts} / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
       );
 
       // 폼 초기화
@@ -164,7 +149,7 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
 
   // 템플릿 채우기
   const handleFillSample = () => {
-    setTitle('[풍문고 2학년] 수능특강 라이트 Unit 16 모의고사 변형 예시');
+    setTitle('Lesson 3. How Textiles Weave the World');
     setJsonText(SAMPLE_TEMPLATE);
     setError(null);
   };
@@ -323,7 +308,7 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
           </div>
           <textarea
             rows={10}
-            placeholder={`파이썬 스크립트나 Gemini가 생성한 JSON 데이터를 여기에 붙여넣으세요...\n\n예시 형식:\n[\n  {\n    "id": "q1",\n    "unit": "Unit 16",\n    "passageTitle": "Unit 16 - 01번",\n    "type": "multiple_choice",\n    "subType": "빈칸추론",\n    "passage": "...",\n    "question": "...",\n    "options": ["1", "2", "3", "4", "5"],\n    "answer": 1,\n    "explanation": "..."\n  }\n]`}
+            placeholder={`파이썬 스크립트나 Gemini가 생성한 JSON 데이터를 여기에 붙여넣으세요...\n\n지원 형식 1) { "course": "Lesson 3. ...", "passages": [ { "passage_id": "L3-01", "title": "...", "questions": [...] } ] }\n지원 형식 2) [ { "id": "q1", "unit": "Unit 16", "passageTitle": "...", "type": "multiple_choice", "options": [...], "answer": 0 }, ... ]`}
             value={jsonText}
             onChange={(e) => {
               setJsonText(e.target.value);

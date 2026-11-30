@@ -13,7 +13,6 @@ import {
   XCircle, 
   Trash2, 
   X,
-  Lightbulb,
   Award,
   Filter,
   Sparkles
@@ -238,7 +237,7 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                   응시 상세 분석
                 </span>
                 <h3 className="text-lg font-black text-slate-900 mt-1">
-                  {activeModalSub.studentName} 학생의 제출 답안 & 오답 코칭
+                  {activeModalSub.studentName} 학생의 제출 답안 및 채점 결과
                 </h3>
                 <div className="text-xs text-slate-500 mt-0.5">
                   {activeModalSub.examTitle} · 총점 <strong className="text-blue-600">{activeModalSub.totalScore}점</strong> ({activeModalSub.correctCount}/{activeModalSub.totalQuestions})
@@ -304,14 +303,6 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                       <span className="font-bold text-slate-500 block mb-0.5">정답:</span>
                       <span className="text-blue-800 font-bold">{String(qr.correctAnswer)}</span>
                     </div>
-                  </div>
-
-                  <div className="bg-white/80 p-3 rounded-xl text-xs text-slate-700 border border-slate-200/80 whitespace-pre-line leading-relaxed">
-                    <div className="font-bold text-blue-700 flex items-center gap-1 mb-1">
-                      <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                      <span>선생님의 '왜?' 코칭 해설:</span>
-                    </div>
-                    {qr.explanation}
                   </div>
                 </div>
                 );

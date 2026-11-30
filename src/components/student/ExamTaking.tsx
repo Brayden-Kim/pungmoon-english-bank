@@ -179,7 +179,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
         isCorrect,
         studentAnswer: studentDisplayAnswer,
         correctAnswer: correctDisplayAnswer,
-        explanation: q.explanation,
+        explanation: q.explanation || '',
         rawQuestion: q,
       };
     });
@@ -350,7 +350,7 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
         </button>
 
         <div className="text-xs font-semibold text-slate-400 hidden sm:block">
-          풍문고 영어 내신 AI 원리 코칭
+          풍문고 2학년 영어 변형문제은행
         </div>
 
         {currentIndex < totalCount - 1 ? (

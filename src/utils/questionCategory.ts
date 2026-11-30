@@ -78,7 +78,7 @@ export function formatPassageReference(q: {
   const title = (q.passageTitle || '').trim();
 
   if (title) {
-    if (unit && title.toLowerCase().startsWith(unit.toLowerCase())) {
+    if (unit && title.toLowerCase().includes(unit.toLowerCase())) {
       return title;
     }
     if (unit && unit !== 'Unit 일반') {
