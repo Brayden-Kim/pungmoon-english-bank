@@ -1,5 +1,6 @@
 import React from 'react';
 import { MultipleChoiceQuestion } from '../../types/exam';
+import { formatPassageReference } from '../../utils/questionCategory';
 import { CheckCircle2, Circle } from 'lucide-react';
 
 interface MultipleChoiceItemProps {
@@ -23,7 +24,7 @@ export const MultipleChoiceItem: React.FC<MultipleChoiceItemProps> = ({
           <summary className="list-none cursor-pointer px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-xs font-bold text-blue-700 select-none">
             <span className="flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-              Passage 지문
+              Passage 지문 · {formatPassageReference(question)}
             </span>
             <span className="text-[11px] font-semibold text-slate-400 group-open:hidden">눌러서 펼치기</span>
             <span className="text-[11px] font-semibold text-slate-400 hidden group-open:inline">접기</span>

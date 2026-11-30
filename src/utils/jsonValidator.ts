@@ -1,4 +1,4 @@
-import { Question, MultipleChoiceQuestion, ScrambleQuestion, GrammarSelectQuestion } from '../types/exam';
+import { Question, QuestionCategory, MultipleChoiceQuestion, ScrambleQuestion, GrammarSelectQuestion } from '../types/exam';
 
 export interface ParseResult {
   success: boolean;
@@ -74,6 +74,13 @@ export function parseAndValidateExamJson(rawJson: string): ParseResult {
     const passageTitle = item.passageTitle ? String(item.passageTitle) : `${unit} 지문`;
     const subType = item.subType ? String(item.subType) : '변형문제';
     const explanation = item.explanation ? String(item.explanation) : '';
+    const category: QuestionCategory | undefined =
+      item.category === 'textbook'
+      || item.category === 'workbook'
+      || item.category === 'mock'
+      || item.category === 'other'
+        ? item.category
+        : undefined;
 
     if (!item.type) {
       return { success: false, error: `${indexLabel} 필수 필드 "type"이 누락되었습니다. (multiple_choice, scramble, grammar_select 중 하나)` };
@@ -111,6 +118,7 @@ export function parseAndValidateExamJson(rawJson: string): ParseResult {
         type: 'multiple_choice',
         subType,
         explanation,
+        ...(category ? { category } : {}),
         passage: item.passage ? String(item.passage) : '',
         question: item.question,
         options: item.options.map(String),
@@ -138,6 +146,7 @@ export function parseAndValidateExamJson(rawJson: string): ParseResult {
         type: 'scramble',
         subType: subType || '서술형-문장배열',
         explanation,
+        ...(category ? { category } : {}),
         korean: item.korean,
         chunks: item.chunks.map(String),
         answer: item.answer,
@@ -170,6 +179,7 @@ export function parseAndValidateExamJson(rawJson: string): ParseResult {
         type: 'grammar_select',
         subType: subType || '서술형-어법선택',
         explanation,
+        ...(category ? { category } : {}),
         sentenceParts: item.sentenceParts.map(String),
         choices: item.choices.map((pair: any) => [String(pair[0] || ''), String(pair[1] || '')]),
         answers: item.answers.map(String),

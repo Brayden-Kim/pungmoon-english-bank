@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
 import { StudentSubmission, QuestionGradingResult } from '../../types/exam';
+import {
+  formatPassageReference,
+  getCategoryMeta,
+  getQuestionCategory,
+} from '../../utils/questionCategory';
 import { 
   Users, 
   BarChart3, 
@@ -250,15 +255,39 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
             </div>
 
             <div className="space-y-4">
-              {activeModalSub.questionResults.map((qr, idx) => (
+              {activeModalSub.questionResults.map((qr, idx) => {
+                const categoryMeta = getCategoryMeta(
+                  getQuestionCategory({
+                    id: qr.questionId,
+                    unit: qr.unit,
+                    passageTitle: qr.passageTitle,
+                    category: qr.rawQuestion?.category,
+                  }),
+                );
+                const passageRef = formatPassageReference({
+                  id: qr.questionId,
+                  unit: qr.unit,
+                  passageTitle: qr.passageTitle,
+                });
+
+                return (
                 <div
                   key={idx}
                   className={`p-4 rounded-2xl border-2 space-y-2.5 ${
                     qr.isCorrect ? 'bg-emerald-50/30 border-emerald-200' : 'bg-rose-50/30 border-rose-200'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-slate-700">문항 {idx + 1} ({qr.unit} · {qr.passageTitle} · {qr.subType})</span>
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-slate-700">문항 {idx + 1}</span>
+                      <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${categoryMeta.badgeClass}`}>
+                        {categoryMeta.label}
+                      </span>
+                      <span className="text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
+                        {passageRef}
+                      </span>
+                      <span className="text-slate-500">· {qr.subType}</span>
+                    </div>
                     <span className={qr.isCorrect ? 'text-emerald-700' : 'text-rose-700'}>
                       {qr.isCorrect ? '✓ 정답' : '✗ 오답'}
                     </span>
@@ -285,7 +314,8 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                     {qr.explanation}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="pt-2 flex justify-end">

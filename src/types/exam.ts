@@ -1,4 +1,5 @@
 export type QuestionType = 'multiple_choice' | 'scramble' | 'grammar_select';
+export type QuestionCategory = 'textbook' | 'workbook' | 'mock' | 'other';
 
 export interface BaseQuestion {
   id: string;
@@ -7,6 +8,7 @@ export interface BaseQuestion {
   type: QuestionType;
   subType: string; // 수능 8대 유형(제목, 주제, 밑줄 함축의미, 순서배열, 문장삽입, 빈칸추론, 지문요약, 적절한 어휘) 또는 서술형
   explanation: string; // 구문 독해 및 '왜?' 코칭 해설
+  category?: QuestionCategory; // 교과서 / 부교재 / 모의고사 / 기타
 }
 
 export interface MultipleChoiceQuestion extends BaseQuestion {

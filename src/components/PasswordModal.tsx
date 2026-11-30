@@ -45,7 +45,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({ isOpen, onClose, o
         </div>
 
         <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-          선생님 전용 관리 페이지입니다. 등록된 관리자 비밀번호를 입력해 주세요. (초기 비밀번호: <span className="font-mono font-bold text-blue-600">5272</span>)
+          선생님 전용 관리 페이지입니다. 등록된 관리자 비밀번호를 입력해 주세요.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">

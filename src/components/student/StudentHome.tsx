@@ -1,6 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Question, StudentSubmission } from '../../types/exam';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Question, QuestionCategory, StudentSubmission } from '../../types/exam';
 import { storage } from '../../services/storage';
+import {
+  MAIN_CATEGORIES,
+  getCategoryMeta,
+  getQuestionCategory,
+  formatPassageReference,
+  sortUnitsNaturally,
+} from '../../utils/questionCategory';
 import { 
   Sparkles, 
   Shuffle, 
@@ -12,7 +19,8 @@ import {
   Trophy,
   ShieldCheck,
   FileQuestion,
-  Hash
+  Hash,
+  BookOpen
 } from 'lucide-react';
 
 interface StudentHomeProps {
@@ -53,12 +61,17 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
   const [nameInput, setNameInput] = useState(studentName);
   const [nameError, setNameError] = useState(false);
 
+  // 출제 영역 및 단원(과) 선택
+  const [selectedCategory, setSelectedCategory] = useState<'all' | QuestionCategory>('all');
+  const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+
   // 문항 수 선택: 프리셋(5, 10, 20, 30, 'all') 또는 학생 직접 입력 숫자
   const [selectedCountPreset, setSelectedCountPreset] = useState<number | 'all' | 'custom'>(10);
   const [customCountInput, setCustomCountInput] = useState<string>('15');
 
-  // 오답 보관함 상태
+  // 오답 보관함 상태 및 영역 필터
   const [incorrectList, setIncorrectList] = useState<Question[]>([]);
+  const [vaultCategory, setVaultCategory] = useState<'all' | QuestionCategory>('all');
   const studentSubmissions = submissions.filter(
     (submission) =>
       submission.studentName.trim().replace(/\s+/g, '').toLowerCase()
@@ -76,9 +89,97 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
     }
   }, [studentName]);
 
+  // 영역별 문항 수 계산
+  const categoryCounts = useMemo(() => {
+    const counts: Record<'all' | QuestionCategory, number> = {
+      all: allQuestions.length,
+      textbook: 0,
+      workbook: 0,
+      mock: 0,
+      other: 0,
+    };
+    for (const q of allQuestions) {
+      counts[getQuestionCategory(q)] += 1;
+    }
+    return counts;
+  }, [allQuestions]);
+
+  // 선택한 영역의 문항 및 세부 단원(과) 목록
+  const categoryQuestions = useMemo(() => {
+    if (selectedCategory === 'all') return allQuestions;
+    return allQuestions.filter((q) => getQuestionCategory(q) === selectedCategory);
+  }, [allQuestions, selectedCategory]);
+
+  const unitCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const q of categoryQuestions) {
+      const unit = (q.unit || '기타').trim();
+      map.set(unit, (map.get(unit) || 0) + 1);
+    }
+    return map;
+  }, [categoryQuestions]);
+
+  const availableUnits = useMemo(
+    () => sortUnitsNaturally(Array.from(unitCountMap.keys())),
+    [unitCountMap],
+  );
+
+  const validSelectedUnits = useMemo(
+    () => selectedUnits.filter((u) => unitCountMap.has(u)),
+    [selectedUnits, unitCountMap],
+  );
+
+  const filteredQuestions = useMemo(() => {
+    if (validSelectedUnits.length === 0) return categoryQuestions;
+    const unitSet = new Set(validSelectedUnits);
+    return categoryQuestions.filter((q) => unitSet.has((q.unit || '기타').trim()));
+  }, [categoryQuestions, validSelectedUnits]);
+
+  // 오답 보관함 영역별 필터 & 지문 번호 요약
+  const vaultCategoryCounts = useMemo(() => {
+    const counts: Record<'all' | QuestionCategory, number> = {
+      all: incorrectList.length,
+      textbook: 0,
+      workbook: 0,
+      mock: 0,
+      other: 0,
+    };
+    for (const q of incorrectList) {
+      counts[getQuestionCategory(q)] += 1;
+    }
+    return counts;
+  }, [incorrectList]);
+
+  const filteredIncorrectList = useMemo(() => {
+    if (vaultCategory === 'all') return incorrectList;
+    return incorrectList.filter((q) => getQuestionCategory(q) === vaultCategory);
+  }, [incorrectList, vaultCategory]);
+
+  const incorrectPassageSummary = useMemo(() => {
+    const map = new Map<string, { ref: string; category: QuestionCategory; count: number }>();
+    for (const q of filteredIncorrectList) {
+      const ref = formatPassageReference(q);
+      const existing = map.get(ref);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(ref, { ref, category: getQuestionCategory(q), count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.ref.localeCompare(b.ref, 'ko', { numeric: true, sensitivity: 'base' }),
+    );
+  }, [filteredIncorrectList]);
+
+  const handleToggleUnit = (unit: string) => {
+    setSelectedUnits((prev) =>
+      prev.includes(unit) ? prev.filter((u) => u !== unit) : [...prev, unit],
+    );
+  };
+
   // 최종 출제할 문항 수 계산
   const getResolvedQuestionCount = (): number => {
-    const totalAvailable = allQuestions.length;
+    const totalAvailable = filteredQuestions.length;
     if (totalAvailable === 0) return 0;
 
     if (selectedCountPreset === 'all') {
@@ -107,15 +208,26 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
       return;
     }
 
+    if (filteredQuestions.length === 0) {
+      alert('선택한 영역에 등록된 문제가 없습니다. 다른 영역을 선택해 주세요.');
+      return;
+    }
+
     const resolvedCount = getResolvedQuestionCount();
     if (resolvedCount <= 0) {
       alert('출제할 문항 수를 올바르게 입력해 주세요.');
       return;
     }
 
-    const shuffled = shuffleArray(allQuestions);
+    const shuffled = shuffleArray(filteredQuestions);
     const selectedQuestions = shuffled.slice(0, resolvedCount);
-    const examTitle = `[풍문고 실전 셔플 모의고사] ${selectedQuestions.length}문항`;
+    const scopeLabel =
+      selectedCategory === 'all'
+        ? '전체 랜덤 셔플'
+        : validSelectedUnits.length === 0
+          ? `${getCategoryMeta(selectedCategory).label} 전체`
+          : `${getCategoryMeta(selectedCategory).label} · ${validSelectedUnits.join(', ')}`;
+    const examTitle = `[${scopeLabel}] 실전 셔플 모의고사 (${selectedQuestions.length}문항)`;
 
     onStartExam(selectedQuestions, examTitle, 'random_shuffle');
   };
@@ -130,13 +242,17 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
     setNameError(false);
     onStudentNameChange(nameInput.trim());
 
-    if (incorrectList.length === 0) {
-      alert('현재 오답 보관함이 비어 있습니다! 먼저 모의고사를 풀어보세요.');
+    if (filteredIncorrectList.length === 0) {
+      alert('선택한 범위의 오답 보관함이 비어 있습니다! 먼저 모의고사를 풀어보세요.');
       return;
     }
 
-    const shuffled = shuffleArray(incorrectList);
-    const examTitle = `[오답 완전 정복 퀘스트] ${nameInput.trim()} 학생의 틀린 문제 다시 풀기 (${shuffled.length}제)`;
+    const shuffled = shuffleArray(filteredIncorrectList);
+    const categoryPrefix =
+      vaultCategory === 'all'
+        ? '오답 완전 정복 퀘스트'
+        : `오답 완전 정복 · ${getCategoryMeta(vaultCategory).label}`;
+    const examTitle = `[${categoryPrefix}] ${nameInput.trim()} 학생의 틀린 문제 다시 풀기 (${shuffled.length}제)`;
 
     onStartExam(shuffled, examTitle, 'incorrect_quest');
   };
@@ -274,15 +390,131 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
 
             <div>
               <h3 className="text-xl font-black text-slate-900">
-                ① 전체 랜덤 셔플 모의고사
+                ① 영역별 랜덤 셔플 모의고사
               </h3>
               <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
-                등록된 문제 전체({allQuestions.length}제)에서 풀고 싶은 문항 수만큼 무작위로 섞어서 실전처럼 응시합니다.
+                교과서 · 부교재 · 모의고사 중 원하는 영역(현재 선택 범위 <strong className="text-slate-700">{filteredQuestions.length}제</strong> / 전체 {allQuestions.length}제)을 골라 무작위로 풀어보세요.
               </p>
             </div>
 
+            {/* Category & Unit Selection */}
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-blue-600" />
+                  <span>출제 영역 선택</span>
+                </label>
+                <span className="text-xs font-semibold text-blue-700">
+                  출제 가능 <strong>{filteredQuestions.length}</strong>문항
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('all');
+                    setSelectedUnits([]);
+                  }}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    selectedCategory === 'all'
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  전체 ({categoryCounts.all})
+                </button>
+                {MAIN_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(cat.key);
+                      setSelectedUnits([]);
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      selectedCategory === cat.key
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {cat.label} ({categoryCounts[cat.key]})
+                  </button>
+                ))}
+                {categoryCounts.other > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('other');
+                      setSelectedUnits([]);
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      selectedCategory === 'other'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    기타 ({categoryCounts.other})
+                  </button>
+                )}
+              </div>
+
+              {selectedCategory !== 'all' && availableUnits.length > 0 && (
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                    <span>세부 단원(과) 선택 (복수 선택 가능)</span>
+                    {validSelectedUnits.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedUnits([])}
+                        className="text-blue-600 hover:underline cursor-pointer"
+                      >
+                        전체 선택
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUnits([])}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        validSelectedUnits.length === 0
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      전체 ({categoryQuestions.length})
+                    </button>
+                    {availableUnits.map((unit) => {
+                      const isUnitActive = validSelectedUnits.includes(unit);
+                      return (
+                        <button
+                          key={unit}
+                          type="button"
+                          onClick={() => handleToggleUnit(unit)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            isUnitActive
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {unit} ({unitCountMap.get(unit) || 0})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {hasQuestions && filteredQuestions.length === 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                  선택한 영역({selectedCategory === 'all' ? '전체' : getCategoryMeta(selectedCategory).label})에 아직 등록된 문제가 없습니다.
+                </div>
+              )}
+            </div>
+
             {/* Question Count Selection & Custom Input */}
-            <div className="space-y-3 pt-2">
+            <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
                   <Hash className="w-4 h-4 text-blue-600" />
@@ -318,7 +550,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                       : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  전체 ({allQuestions.length})
+                  전체 ({filteredQuestions.length})
                 </button>
               </div>
 
@@ -339,7 +571,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                     <input
                       type="number"
                       min={1}
-                      max={Math.max(1, allQuestions.length)}
+                      max={Math.max(1, filteredQuestions.length)}
                       value={customCountInput}
                       onFocus={() => setSelectedCountPreset('custom')}
                       onChange={(e) => {
@@ -358,7 +590,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
           <div className="pt-4 border-t border-slate-100">
             <button
               type="button"
-              disabled={!hasQuestions}
+              disabled={!hasQuestions || filteredQuestions.length === 0}
               onClick={handleStartShuffle}
               className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:pointer-events-none text-white font-bold text-sm sm:text-base shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -366,7 +598,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
             <div className="text-center text-[11px] text-slate-400 mt-2">
-              전체 {allQuestions.length}문제 중 {currentResolvedCount}문제가 무작위 순서로 출제됩니다
+              선택 범위 {filteredQuestions.length}문제 중 {currentResolvedCount}문제가 무작위 순서로 출제됩니다
             </div>
           </div>
         </div>
@@ -403,6 +635,49 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                 </span>
               </div>
 
+              {incorrectList.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setVaultCategory('all')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      vaultCategory === 'all'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-white text-slate-600 border-rose-200 hover:bg-rose-50'
+                    }`}
+                  >
+                    전체 ({vaultCategoryCounts.all})
+                  </button>
+                  {MAIN_CATEGORIES.filter((cat) => vaultCategoryCounts[cat.key] > 0).map((cat) => (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => setVaultCategory(cat.key)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        vaultCategory === cat.key
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-slate-600 border-rose-200 hover:bg-rose-50'
+                      }`}
+                    >
+                      {cat.label} ({vaultCategoryCounts[cat.key]})
+                    </button>
+                  ))}
+                  {vaultCategoryCounts.other > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVaultCategory('other')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        vaultCategory === 'other'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-slate-600 border-rose-200 hover:bg-rose-50'
+                      }`}
+                    >
+                      기타 ({vaultCategoryCounts.other})
+                    </button>
+                  )}
+                </div>
+              )}
+
               {incorrectList.length === 0 ? (
                 <div className="p-4 rounded-xl bg-white text-center border border-emerald-200 space-y-1">
                   <div className="text-emerald-700 font-black text-base flex items-center justify-center gap-1.5">
@@ -413,14 +688,48 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                     모든 문제를 정복했습니다. 모의고사를 풀어 새로운 오답을 정복해 보세요.
                   </p>
                 </div>
-              ) : (
-                <div className="p-4 rounded-xl bg-white border border-rose-200 text-center space-y-1">
-                  <div className="text-3xl font-black text-rose-600">
-                    {incorrectList.length} <span className="text-sm font-bold text-slate-600">문제 미정복</span>
+              ) : filteredIncorrectList.length === 0 ? (
+                <div className="p-4 rounded-xl bg-white text-center border border-rose-200 space-y-1">
+                  <div className="text-slate-700 font-bold text-sm">
+                    선택한 영역에 남은 오답이 없습니다
                   </div>
-                  <p className="text-xs text-slate-500 leading-normal">
-                    다시 도전하여 정답을 맞히면 오답 보관함에서 즉시 삭제됩니다.
+                  <p className="text-xs text-slate-500">
+                    위의 '전체' 버튼을 눌러 다른 영역의 오답을 확인해 보세요.
                   </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="p-4 rounded-xl bg-white border border-rose-200 text-center space-y-1">
+                    <div className="text-3xl font-black text-rose-600">
+                      {filteredIncorrectList.length} <span className="text-sm font-bold text-slate-600">문제 미정복</span>
+                    </div>
+                    <p className="text-xs text-slate-500 leading-normal">
+                      다시 도전하여 정답을 맞히면 오답 보관함에서 즉시 삭제됩니다.
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-rose-200/80 p-3 space-y-1.5">
+                    <div className="text-[11px] font-bold text-rose-800">
+                      오답 지문 번호 목록 ({incorrectPassageSummary.length}개 지문)
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                      {incorrectPassageSummary.map((item) => {
+                        const meta = getCategoryMeta(item.category);
+                        return (
+                          <span
+                            key={item.ref}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200"
+                          >
+                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
+                            <span>{item.ref}</span>
+                            <span className="text-rose-600 font-mono font-bold">({item.count})</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -430,11 +739,11 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
             <button
               type="button"
               onClick={handleStartIncorrectQuest}
-              disabled={incorrectList.length === 0}
+              disabled={filteredIncorrectList.length === 0}
               className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-700 hover:to-amber-700 disabled:opacity-40 disabled:pointer-events-none text-white font-bold text-sm sm:text-base shadow-md shadow-rose-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>오답만 다시 풀기 ({incorrectList.length}문제)</span>
+              <span>오답만 다시 풀기 ({filteredIncorrectList.length}문제)</span>
             </button>
             <div className="text-center text-[11px] text-slate-400 mt-2">
               틀린 문제들이 무작위 순서로 재출제됩니다

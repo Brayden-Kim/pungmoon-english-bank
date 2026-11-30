@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrambleQuestion } from '../../types/exam';
+import { formatPassageReference } from '../../utils/questionCategory';
 import { RotateCcw, Undo2, Sparkles, HelpCircle } from 'lucide-react';
 
 interface ScrambleItemProps {
@@ -46,9 +47,14 @@ export const ScrambleItem: React.FC<ScrambleItemProps> = ({
     <div className="space-y-6">
       {/* Korean Meaning Prompt */}
       <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 sm:p-5 text-slate-800">
-        <div className="text-xs font-bold text-amber-800 mb-1.5 flex items-center gap-1.5 uppercase tracking-wide">
-          <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-          <span>조건 영작 서술형 · 한국어 해석</span>
+        <div className="text-xs font-bold text-amber-800 mb-1.5 flex items-center justify-between gap-2 flex-wrap uppercase tracking-wide">
+          <span className="flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+            <span>조건 영작 서술형 · 한국어 해석</span>
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-white text-amber-900 border border-amber-200 normal-case">
+            {formatPassageReference(question)}
+          </span>
         </div>
         <p className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
           "{question.korean}"

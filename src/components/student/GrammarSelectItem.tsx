@@ -1,5 +1,6 @@
 import React from 'react';
 import { GrammarSelectQuestion } from '../../types/exam';
+import { formatPassageReference } from '../../utils/questionCategory';
 import { Check, CheckCircle2 } from 'lucide-react';
 
 interface GrammarSelectItemProps {
@@ -29,6 +30,9 @@ export const GrammarSelectItem: React.FC<GrammarSelectItemProps> = ({
           {question.subType || '어법 선택'}
         </span>
         <div>
+          <div className="text-[11px] font-bold text-slate-500 mb-0.5">
+            지문 출처: {formatPassageReference(question)}
+          </div>
           <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
             다음 글의 네모/괄호 안에서 문맥에 맞는 알맞은 어법 표현을 고르시오.
           </h4>

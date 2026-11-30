@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { parseAndValidateExamJson } from '../../utils/jsonValidator';
-import { ExamSet, Question } from '../../types/exam';
+import { ExamSet, Question, QuestionCategory } from '../../types/exam';
+import { MAIN_CATEGORIES } from '../../utils/questionCategory';
 import { 
   UploadCloud, 
   FileCode2, 
@@ -69,6 +70,7 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<'auto' | Exclude<QuestionCategory, 'other'>>('auto');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -115,12 +117,16 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
     }
 
     const finalTitle = title.trim() || validation.suggestedTitle || `풍문고 영어 문제 세트 (${new Date().toLocaleDateString('ko-KR')})`;
+    const taggedQuestions: Question[] =
+      selectedCategory === 'auto'
+        ? validation.questions
+        : validation.questions.map((q) => ({ ...q, category: selectedCategory }));
 
     const newSet: ExamSet = {
       id: `set-${Date.now()}`,
       title: finalTitle,
       createdAt: new Date().toISOString(),
-      questions: validation.questions,
+      questions: taggedQuestions,
     };
 
     setIsSubmitting(true);
@@ -128,19 +134,20 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
       await onExamSetRegistered(newSet);
 
       // 카운트 계산
-      const mc = validation.questions.filter((q) => q.type === 'multiple_choice').length;
-      const sc = validation.questions.filter((q) => q.type === 'scramble').length;
-      const gs = validation.questions.filter((q) => q.type === 'grammar_select').length;
-      const units = Array.from(new Set(validation.questions.map((q) => q.unit))).join(', ');
+      const mc = taggedQuestions.filter((q) => q.type === 'multiple_choice').length;
+      const sc = taggedQuestions.filter((q) => q.type === 'scramble').length;
+      const gs = taggedQuestions.filter((q) => q.type === 'grammar_select').length;
+      const units = Array.from(new Set(taggedQuestions.map((q) => q.unit))).join(', ');
 
       setSuccessInfo(
-        `🎉 총 ${validation.questions.length}문항 (객관식 ${mc}개, 문장배열 ${sc}개, 어법선택 ${gs}개 / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
+        `🎉 총 ${taggedQuestions.length}문항 (객관식 ${mc}개, 문장배열 ${sc}개, 어법선택 ${gs}개 / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
       );
 
       // 폼 초기화
       setTitle('');
       setJsonText('');
       setFileName(null);
+      setSelectedCategory('auto');
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err: any) {
       setError(err?.message || '문제 세트 등록 중 오류가 발생했습니다.');
@@ -234,6 +241,40 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
             onChange={(e) => setTitle(e.target.value)}
             className="w-full px-4 py-3 rounded-xl border border-slate-300 font-semibold text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-hidden"
           />
+        </div>
+
+        {/* Category Selector */}
+        <div>
+          <label className="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+            출제 영역 분류 <span className="text-slate-400 font-normal">(선택 시 학생 모드 필터에 바로 반영됩니다)</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('auto')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                selectedCategory === 'auto'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              자동 분류 (권장)
+            </button>
+            {MAIN_CATEGORIES.map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setSelectedCategory(cat.key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  selectedCategory === cat.key
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {cat.label} ({cat.shortDesc})
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* File Drag & Drop / Upload Box */}

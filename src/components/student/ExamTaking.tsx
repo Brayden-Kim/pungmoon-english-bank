@@ -3,6 +3,11 @@ import { Question, QuestionGradingResult, StudentSubmission, ScrambleQuestion, G
 import { MultipleChoiceItem } from './MultipleChoiceItem';
 import { ScrambleItem } from './ScrambleItem';
 import { GrammarSelectItem } from './GrammarSelectItem';
+import {
+  formatPassageReference,
+  getCategoryMeta,
+  getQuestionCategory,
+} from '../../utils/questionCategory';
 import { ChevronLeft, ChevronRight, Send, AlertTriangle, ArrowLeft, Flame, Shuffle } from 'lucide-react';
 
 interface ExamTakingProps {
@@ -249,13 +254,16 @@ export const ExamTaking: React.FC<ExamTakingProps> = ({
 
       {/* Progress & Question Numbers */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-        <div className="flex items-center justify-between text-xs sm:text-sm font-semibold">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between text-xs sm:text-sm font-semibold gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-slate-600">
             문항 <strong className="text-blue-600">{currentIndex + 1}</strong> / {totalCount}
             </span>
+            <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${getCategoryMeta(getQuestionCategory(currentQuestion)).badgeClass}`}>
+              {getCategoryMeta(getQuestionCategory(currentQuestion)).label}
+            </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-              {currentQuestion.unit} · {currentQuestion.passageTitle}
+              {formatPassageReference(currentQuestion)}
             </span>
           </div>
           <span className="text-slate-500">

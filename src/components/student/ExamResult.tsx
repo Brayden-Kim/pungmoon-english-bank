@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { StudentSubmission, QuestionGradingResult, Question } from '../../types/exam';
 import { storage } from '../../services/storage';
+import {
+  formatPassageReference,
+  getCategoryMeta,
+  getQuestionCategory,
+} from '../../utils/questionCategory';
 import confetti from 'canvas-confetti';
 import { 
   Trophy, 
@@ -31,6 +36,7 @@ export const ExamResult: React.FC<ExamResultProps> = ({
   const { totalScore, correctCount, totalQuestions, studentName, examTitle, questionResults, mode } = submission;
   const [remainingVaultCount, setRemainingVaultCount] = useState<number>(0);
   const [currentVaultList, setCurrentVaultList] = useState<Question[]>([]);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'incorrect' | 'correct'>('all');
 
   useEffect(() => {
     // 1. 오답 보관함 동기화
@@ -172,39 +178,107 @@ export const ExamResult: React.FC<ExamResultProps> = ({
       </div>
 
       {/* Coaching & Question Review Section */}
+      {(() => {
+        const incorrectTotal = questionResults.filter((qr) => !qr.isCorrect).length;
+        const correctTotal = questionResults.length - incorrectTotal;
+        const indexedResults = questionResults
+          .map((result, originalIdx) => ({ result, originalIdx }))
+          .filter(({ result }) => {
+            if (reviewFilter === 'incorrect') return !result.isCorrect;
+            if (reviewFilter === 'correct') return result.isCorrect;
+            return true;
+          });
+
+        return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-600" />
             <span>문항별 정오답 및 선생님의 '왜?' 코칭 해설</span>
           </h3>
-          <span className="text-xs text-slate-500 font-medium">
-            풍문고 내신 1등급 원리 분석
-          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setReviewFilter('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                reviewFilter === 'all'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              전체 ({questionResults.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('incorrect')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                reviewFilter === 'incorrect'
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
+              }`}
+            >
+              오답만 보기 ({incorrectTotal})
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('correct')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                reviewFilter === 'correct'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+              }`}
+            >
+              정답만 보기 ({correctTotal})
+            </button>
+          </div>
         </div>
 
         <div className="space-y-6">
-          {questionResults.map((result: QuestionGradingResult, idx: number) => {
-            const isCorrect = result.isCorrect;
+          {indexedResults.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              선택한 조건에 해당하는 문항이 없습니다.
+            </div>
+          ) : (
+            indexedResults.map(({ result, originalIdx }) => {
+              const isCorrect = result.isCorrect;
+              const categoryMeta = getCategoryMeta(
+                getQuestionCategory({
+                  id: result.questionId,
+                  unit: result.unit,
+                  passageTitle: result.passageTitle,
+                  category: result.rawQuestion?.category,
+                }),
+              );
+              const passageRef = formatPassageReference({
+                id: result.questionId,
+                unit: result.unit,
+                passageTitle: result.passageTitle,
+              });
 
-            return (
+              return (
               <div
-                key={result.questionId || idx}
+                key={result.questionId || originalIdx}
                 className={`bg-white rounded-3xl border-2 transition-all p-5 sm:p-7 shadow-sm ${
                   isCorrect ? 'border-emerald-200' : 'border-rose-200'
                 }`}
               >
                 {/* Header Badge */}
-                <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-black w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center">
-                      {idx + 1}
+                      {originalIdx + 1}
                     </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700">
-                      {result.unit}
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${categoryMeta.badgeClass}`}>
+                      {categoryMeta.label}
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                      {result.passageTitle}
+                    <span
+                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-md border ${
+                        isCorrect
+                          ? 'bg-slate-100 text-slate-700 border-slate-200'
+                          : 'bg-rose-100 text-rose-900 border-rose-300'
+                      }`}
+                    >
+                      지문: {passageRef}
                     </span>
                     <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                       {result.subType}
@@ -231,8 +305,20 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                   {result.rawQuestion.type === 'multiple_choice' && (
                     <>
                       {result.rawQuestion.passage && (
-                        <div className="p-4 rounded-xl bg-slate-50 text-xs sm:text-sm text-slate-700 leading-relaxed font-sans border border-slate-200/60 max-h-48 overflow-y-auto">
-                          {result.rawQuestion.passage}
+                        <div className={`rounded-xl border overflow-hidden ${
+                          isCorrect ? 'bg-slate-50 border-slate-200/80' : 'bg-rose-50/30 border-rose-200'
+                        }`}>
+                          <div className={`px-4 py-2 text-xs font-extrabold border-b flex items-center justify-between gap-2 ${
+                            isCorrect
+                              ? 'bg-slate-100 border-slate-200 text-slate-700'
+                              : 'bg-rose-100/80 border-rose-200 text-rose-900'
+                          }`}>
+                            <span>지문 원문 · {passageRef}</span>
+                            <span className="text-[11px] font-bold opacity-80">{categoryMeta.label}</span>
+                          </div>
+                          <div className="p-4 text-xs sm:text-sm text-slate-700 leading-relaxed font-sans max-h-52 overflow-y-auto whitespace-pre-line">
+                            {result.rawQuestion.passage}
+                          </div>
                         </div>
                       )}
                       <h4 className="font-bold text-sm sm:text-base text-slate-900">
@@ -243,7 +329,12 @@ export const ExamResult: React.FC<ExamResultProps> = ({
 
                   {result.rawQuestion.type === 'scramble' && (
                     <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
-                      <div className="text-xs font-bold text-amber-800 mb-1">한국어 해석:</div>
+                      <div className="text-xs font-bold text-amber-800 mb-1 flex items-center justify-between gap-2 flex-wrap">
+                        <span>한국어 해석</span>
+                        <span className="px-2 py-0.5 rounded bg-white text-amber-900 border border-amber-200">
+                          {passageRef}
+                        </span>
+                      </div>
                       <p className="text-sm sm:text-base font-bold text-slate-800">
                         "{result.rawQuestion.korean}"
                       </p>
@@ -252,7 +343,12 @@ export const ExamResult: React.FC<ExamResultProps> = ({
 
                   {result.rawQuestion.type === 'grammar_select' && (
                     <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80">
-                      <div className="text-xs font-bold text-indigo-800 mb-1">어법 선택 문장:</div>
+                      <div className="text-xs font-bold text-indigo-800 mb-1 flex items-center justify-between gap-2 flex-wrap">
+                        <span>어법 선택 문장</span>
+                        <span className="px-2 py-0.5 rounded bg-white text-indigo-900 border border-indigo-200">
+                          {passageRef}
+                        </span>
+                      </div>
                       <p className="text-sm sm:text-base font-medium text-slate-800">
                         {(result.rawQuestion as any).sentenceParts?.map((part: string, pIdx: number) => {
                           const pair = (result.rawQuestion as any).choices?.[pIdx];
@@ -306,10 +402,13 @@ export const ExamResult: React.FC<ExamResultProps> = ({
                   </div>
                 </div>
               </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </div>
+        );
+      })()}
     </div>
   );
 };
