@@ -152,3 +152,37 @@ begin
     alter publication supabase_realtime add table public.student_submissions;
   end if;
 end $$;
+
+create table if not exists public.exam_sets_v2 (
+  id text primary key,
+  title text not null,
+  created_at timestamptz not null default now(),
+  questions jsonb not null default '[]'::jsonb,
+  is_deleted boolean not null default false
+);
+
+create index if not exists exam_sets_v2_created_at_idx
+  on public.exam_sets_v2 (created_at desc);
+
+alter table public.exam_sets_v2 enable row level security;
+
+drop policy if exists "Allow public exam sets v2" on public.exam_sets_v2;
+create policy "Allow public exam sets v2"
+  on public.exam_sets_v2
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'exam_sets_v2'
+  ) then
+    alter publication supabase_realtime add table public.exam_sets_v2;
+  end if;
+end $$;

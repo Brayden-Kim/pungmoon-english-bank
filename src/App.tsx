@@ -35,9 +35,11 @@ export const App: React.FC = () => {
 
   // 데이터 로드
   const loadData = async () => {
-    const loadedSets = await storage.getExamSets();
-    const loadedQuestions = await storage.getAllQuestions();
-    const loadedSubmissions = await storage.getSubmissions();
+    const [loadedSets, loadedSubmissions] = await Promise.all([
+      storage.getExamSets(),
+      storage.getSubmissions(),
+    ]);
+    const loadedQuestions = storage.extractQuestionsFromSets(loadedSets);
 
     setExamSets(loadedSets);
     setAllQuestions(loadedQuestions);
@@ -82,9 +84,16 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!supabaseConfigured) return;
-    return storage.subscribeToSubmissions(() => {
+    const unsubSubmissions = storage.subscribeToSubmissions(() => {
       void loadData();
-    }) || undefined;
+    });
+    const unsubExamSets = storage.subscribeToExamSets(() => {
+      void loadData();
+    });
+    return () => {
+      unsubSubmissions?.();
+      unsubExamSets?.();
+    };
   }, []);
 
   const handleStudentNameChange = (name: string) => {

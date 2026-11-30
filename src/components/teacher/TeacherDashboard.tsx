@@ -18,8 +18,8 @@ interface TeacherDashboardProps {
   examSets: ExamSet[];
   allQuestions: Question[];
   submissions: StudentSubmission[];
-  onRegisterExamSet: (newSet: ExamSet) => void;
-  onDeleteExamSet: (id: string) => void;
+  onRegisterExamSet: (newSet: ExamSet) => Promise<void> | void;
+  onDeleteExamSet: (id: string) => Promise<void> | void;
   onDeleteSubmission: (id: string) => void;
 }
 
@@ -33,6 +33,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'upload' | 'manage' | 'analytics'>('upload');
   const [deleteSetTarget, setDeleteSetTarget] = useState<ExamSet | null>(null);
+  const [isDeletingSet, setIsDeletingSet] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // 등록된 고유 Unit 목록
   const units = Array.from(new Set(allQuestions.map((q) => q.unit))).filter(Boolean);
@@ -219,7 +221,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setDeleteSetTarget(set)}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteSetTarget(set);
+                        }}
                         className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700 font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -249,23 +254,42 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <p className="text-xs text-slate-500 leading-relaxed">
               <strong className="text-slate-800">{deleteSetTarget.title}</strong> 세트와 포함된 문항이 목록에서 제거됩니다.
             </p>
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-left leading-relaxed">
+                {deleteError}
+              </div>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setDeleteSetTarget(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+                disabled={isDeletingSet}
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteSetTarget(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
               >
                 취소
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteExamSet(deleteSetTarget.id);
-                  setDeleteSetTarget(null);
+                disabled={isDeletingSet}
+                onClick={async () => {
+                  if (isDeletingSet) return;
+                  setDeleteError(null);
+                  setIsDeletingSet(true);
+                  try {
+                    await onDeleteExamSet(deleteSetTarget.id);
+                    setDeleteSetTarget(null);
+                  } catch (err: any) {
+                    setDeleteError(err?.message || '문제 세트 삭제 중 오류가 발생했습니다.');
+                  } finally {
+                    setIsDeletingSet(false);
+                  }
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
               >
-                삭제하기
+                {isDeletingSet ? '삭제 중...' : '삭제하기'}
               </button>
             </div>
           </div>

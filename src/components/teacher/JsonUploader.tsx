@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 interface JsonUploaderProps {
-  onExamSetRegistered: (newSet: ExamSet) => void;
+  onExamSetRegistered: (newSet: ExamSet) => Promise<void> | void;
 }
 
 const SAMPLE_TEMPLATE = `[
@@ -69,6 +69,7 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 파일 업로드 처리
@@ -97,7 +98,8 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
   };
 
   // 문제 등록하기
-  const handleRegister = () => {
+  const handleRegister = async () => {
+    if (isSubmitting) return;
     setError(null);
     setSuccessInfo(null);
 
@@ -121,23 +123,30 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
       questions: validation.questions,
     };
 
-    onExamSetRegistered(newSet);
+    setIsSubmitting(true);
+    try {
+      await onExamSetRegistered(newSet);
 
-    // 카운트 계산
-    const mc = validation.questions.filter((q) => q.type === 'multiple_choice').length;
-    const sc = validation.questions.filter((q) => q.type === 'scramble').length;
-    const gs = validation.questions.filter((q) => q.type === 'grammar_select').length;
-    const units = Array.from(new Set(validation.questions.map((q) => q.unit))).join(', ');
+      // 카운트 계산
+      const mc = validation.questions.filter((q) => q.type === 'multiple_choice').length;
+      const sc = validation.questions.filter((q) => q.type === 'scramble').length;
+      const gs = validation.questions.filter((q) => q.type === 'grammar_select').length;
+      const units = Array.from(new Set(validation.questions.map((q) => q.unit))).join(', ');
 
-    setSuccessInfo(
-      `🎉 총 ${validation.questions.length}문항 (객관식 ${mc}개, 문장배열 ${sc}개, 어법선택 ${gs}개 / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
-    );
+      setSuccessInfo(
+        `🎉 총 ${validation.questions.length}문항 (객관식 ${mc}개, 문장배열 ${sc}개, 어법선택 ${gs}개 / 단원: ${units}) 등록 완료! 학생 모드에 즉시 반영되었습니다.`
+      );
 
-    // 폼 초기화
-    setTitle('');
-    setJsonText('');
-    setFileName(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+      // 폼 초기화
+      setTitle('');
+      setJsonText('');
+      setFileName(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err: any) {
+      setError(err?.message || '문제 세트 등록 중 오류가 발생했습니다.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 템플릿 복사
@@ -287,11 +296,12 @@ export const JsonUploader: React.FC<JsonUploaderProps> = ({ onExamSetRegistered 
         <div className="pt-2">
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleRegister}
-            className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-extrabold text-base sm:text-lg shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer"
+            className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 disabled:opacity-60 disabled:pointer-events-none text-white font-extrabold text-base sm:text-lg shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer"
           >
             <Layers className="w-5 h-5 text-amber-300" />
-            <span>문제 은행에 등록하기 (학생 모드 즉시 반영)</span>
+            <span>{isSubmitting ? '클라우드에 저장 중...' : '문제 은행에 등록하기 (학생 모드 즉시 반영)'}</span>
           </button>
         </div>
       </div>
