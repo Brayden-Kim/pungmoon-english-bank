@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   SUBMISSIONS: 'pungmoon_submissions_v3',
   INCORRECT_VAULT_PREFIX: 'pungmoon_incorrect_v3_',
   TEACHER_PASSWORD: 'pungmoon_teacher_pw',
+  LOCAL_CLEANUP_VERSION: 'pungmoon_local_cleanup_v4',
 } as const;
 
 const BUNDLED_SET_ID = 'bundled-all-exams';
@@ -21,21 +22,66 @@ class LocalStorageService {
   }
 
   private initializeDefaults() {
-    const existing = localStorage.getItem(STORAGE_KEYS.EXAM_SETS);
-    if (!existing) {
-      localStorage.setItem(STORAGE_KEYS.EXAM_SETS, JSON.stringify([]));
-    }
     try {
+      if (localStorage.getItem(STORAGE_KEYS.LOCAL_CLEANUP_VERSION) !== 'done') {
+        this.clearLocalBrowserData();
+        localStorage.setItem(STORAGE_KEYS.LOCAL_CLEANUP_VERSION, 'done');
+      }
+
+      const existing = localStorage.getItem(STORAGE_KEYS.EXAM_SETS);
+      if (!existing) {
+        localStorage.setItem(STORAGE_KEYS.EXAM_SETS, JSON.stringify([]));
+      }
       localStorage.removeItem('pungmoon_exams_v1');
       localStorage.removeItem('pungmoon_exam_sets_v2');
       localStorage.removeItem('pungmoon_submissions_v1');
+
+      if (!localStorage.getItem(STORAGE_KEYS.TEACHER_PASSWORD)) {
+        localStorage.setItem(STORAGE_KEYS.TEACHER_PASSWORD, '5272');
+      }
     } catch {
       // ignore
     }
+  }
 
-    if (!localStorage.getItem(STORAGE_KEYS.TEACHER_PASSWORD)) {
-      localStorage.setItem(STORAGE_KEYS.TEACHER_PASSWORD, '5272');
+  clearLocalBrowserData(): void {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.SUBMISSIONS);
+      localStorage.removeItem(STORAGE_KEYS.EXAM_SETS);
+      localStorage.removeItem(STORAGE_KEYS.BUNDLED_DELETED);
+      localStorage.removeItem('pungmoon_recent_student_name');
+
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(STORAGE_KEYS.INCORRECT_VAULT_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore localStorage cleanup errors
     }
+
+    try {
+      const sessionKeys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key?.startsWith('pungmoon_exam_draft_v1:')) {
+          sessionKeys.push(key);
+        }
+      }
+      for (const key of sessionKeys) {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // ignore sessionStorage cleanup errors
+    }
+
+    this.bundledSetCache = null;
+    this.bundledAttempted = false;
   }
 
   /**
@@ -276,10 +322,22 @@ class LocalStorageService {
         .select('incorrect_questions')
         .eq('student_key', this.getStudentKey(studentName))
         .maybeSingle();
-      if (!error && data?.incorrect_questions) {
-        localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(data.incorrect_questions));
-        return data.incorrect_questions as Question[];
+      if (!error) {
+        const list = Array.isArray(data?.incorrect_questions)
+          ? (data.incorrect_questions as Question[])
+          : [];
+        try {
+          if (list.length > 0) {
+            localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(list));
+          } else {
+            localStorage.removeItem(this.getVaultKey(studentName));
+          }
+        } catch {
+          // ignore localStorage quota errors
+        }
+        return list;
       }
+      console.error('Failed to load cloud student progress:', error);
     }
     try {
       const key = this.getVaultKey(studentName);
@@ -298,7 +356,11 @@ class LocalStorageService {
     current.forEach((q) => map.set(q.id, q));
     questions.forEach((q) => map.set(q.id, q));
     const updated = Array.from(map.values());
-    localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(updated));
+    try {
+      localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(updated));
+    } catch {
+      // ignore localStorage quota errors
+    }
     await this.saveStudentProgress(studentName, updated);
   }
 
@@ -307,13 +369,21 @@ class LocalStorageService {
     const current = await this.getIncorrectQuestions(studentName);
     const removeSet = new Set(correctQuestionIds);
     const updated = current.filter((q) => !removeSet.has(q.id));
-    localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(updated));
+    try {
+      localStorage.setItem(this.getVaultKey(studentName), JSON.stringify(updated));
+    } catch {
+      // ignore localStorage quota errors
+    }
     await this.saveStudentProgress(studentName, updated);
   }
 
   async clearIncorrectVault(studentName: string): Promise<void> {
     if (!studentName.trim()) return;
-    localStorage.removeItem(this.getVaultKey(studentName));
+    try {
+      localStorage.removeItem(this.getVaultKey(studentName));
+    } catch {
+      // ignore
+    }
     await this.saveStudentProgress(studentName, []);
   }
 
@@ -347,7 +417,11 @@ class LocalStorageService {
           totalQuestions: row.total_questions,
           questionResults: row.question_results || [],
         })) as StudentSubmission[];
-        localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(mapped));
+        try {
+          localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(mapped));
+        } catch {
+          // ignore localStorage quota errors
+        }
         return mapped;
       }
       console.error('Failed to load cloud submissions:', error);
@@ -367,8 +441,6 @@ class LocalStorageService {
       const { error } = await supabase.from('student_submissions').upsert({
         id: submission.id,
         exam_title: submission.examTitle,
-        exam_set_id: 'bundled-all-exams',
-        exam_set_title: submission.examTitle,
         mode: submission.mode,
         student_name: submission.studentName,
         student_key: this.getStudentKey(submission.studentName),
@@ -377,22 +449,54 @@ class LocalStorageService {
         correct_count: submission.correctCount,
         total_questions: submission.totalQuestions,
         question_results: submission.questionResults,
-      });
-      if (error) console.error('Failed to save cloud submission:', error);
+      }, { onConflict: 'id' });
+      if (error) {
+        console.error('Failed to save cloud submission:', error);
+        throw new Error(`클라우드(Supabase) 응시 기록 저장 실패: ${error.message}`);
+      }
     }
-    const submissions = await this.getLocalSubmissions();
-    submissions.unshift(submission);
-    localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(submissions));
+
+    try {
+      const submissions = (await this.getLocalSubmissions()).filter((s) => s.id !== submission.id);
+      submissions.unshift(submission);
+      localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(submissions));
+    } catch {
+      // ignore localStorage quota errors
+    }
   }
 
   async deleteSubmission(id: string): Promise<void> {
     if (supabaseConfigured && supabase) {
       const { error } = await supabase.from('student_submissions').delete().eq('id', id);
-      if (error) console.error('Failed to delete cloud submission:', error);
+      if (error) {
+        console.error('Failed to delete cloud submission:', error);
+        throw new Error(`클라우드(Supabase) 응시 기록 삭제 실패: ${error.message}`);
+      }
     }
-    const submissions = await this.getLocalSubmissions();
-    const filtered = submissions.filter((s) => s.id !== id);
-    localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(filtered));
+
+    try {
+      const submissions = await this.getLocalSubmissions();
+      const filtered = submissions.filter((s) => s.id !== id);
+      localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(filtered));
+    } catch {
+      // ignore
+    }
+  }
+
+  async deleteAllSubmissions(): Promise<void> {
+    if (supabaseConfigured && supabase) {
+      const { error } = await supabase.from('student_submissions').delete().neq('id', '');
+      if (error) {
+        console.error('Failed to delete all cloud submissions:', error);
+        throw new Error(`클라우드(Supabase) 전체 응시 기록 삭제 실패: ${error.message}`);
+      }
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify([]));
+    } catch {
+      // ignore
+    }
   }
 
   private async getLocalSubmissions(): Promise<StudentSubmission[]> {

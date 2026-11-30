@@ -20,7 +20,10 @@ interface TeacherDashboardProps {
   submissions: StudentSubmission[];
   onRegisterExamSet: (newSet: ExamSet) => Promise<void> | void;
   onDeleteExamSet: (id: string) => Promise<void> | void;
-  onDeleteSubmission: (id: string) => void;
+  onDeleteSubmission: (id: string) => Promise<void> | void;
+  onDeleteAllSubmissions?: () => Promise<void> | void;
+  onClearLocalData?: () => Promise<void> | void;
+  onRefreshData?: () => Promise<void> | void;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -30,6 +33,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onRegisterExamSet,
   onDeleteExamSet,
   onDeleteSubmission,
+  onDeleteAllSubmissions,
+  onClearLocalData,
+  onRefreshData,
 }) => {
   const [activeTab, setActiveTab] = useState<'upload' | 'manage' | 'analytics'>('upload');
   const [deleteSetTarget, setDeleteSetTarget] = useState<ExamSet | null>(null);
@@ -244,6 +250,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         <ScoreAnalytics
           submissions={submissions}
           onDeleteSubmission={onDeleteSubmission}
+          onDeleteAllSubmissions={onDeleteAllSubmissions}
+          onClearLocalData={onClearLocalData}
+          onRefreshData={onRefreshData}
         />
       )}
 

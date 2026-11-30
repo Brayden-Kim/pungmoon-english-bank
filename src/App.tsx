@@ -113,6 +113,7 @@ export const App: React.FC = () => {
   const handlePasswordSuccess = () => {
     setIsPasswordModalOpen(false);
     setCurrentMode('teacher');
+    void loadData();
   };
 
   // 학생 시험 시작 (랜덤 셔플 or 오답 퀘스트)
@@ -136,7 +137,11 @@ export const App: React.FC = () => {
 
   // 학생 시험 완료 및 제출
   const handleExamComplete = async (submission: StudentSubmission) => {
-    await storage.saveSubmission(submission);
+    try {
+      await storage.saveSubmission(submission);
+    } catch (err) {
+      console.error('Failed to sync submission to cloud:', err);
+    }
     setCurrentSubmission(submission);
     setStudentView('result');
     await loadData();
@@ -192,6 +197,19 @@ export const App: React.FC = () => {
     await loadData();
   };
 
+  // 전체 제출 기록 삭제 (선생님 모드)
+  const handleDeleteAllSubmissions = async () => {
+    await storage.deleteAllSubmissions();
+    await loadData();
+  };
+
+  // 브라우저 로컬 데이터 초기화 (선생님 모드)
+  const handleClearLocalData = async () => {
+    storage.clearLocalBrowserData();
+    setResumeDraft(null);
+    await loadData();
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <Header
@@ -209,6 +227,9 @@ export const App: React.FC = () => {
             onRegisterExamSet={handleRegisterExamSet}
             onDeleteExamSet={handleDeleteExamSet}
             onDeleteSubmission={handleDeleteSubmission}
+            onDeleteAllSubmissions={handleDeleteAllSubmissions}
+            onClearLocalData={handleClearLocalData}
+            onRefreshData={loadData}
           />
         ) : (
           <>

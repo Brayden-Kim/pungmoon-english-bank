@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { StudentSubmission, QuestionGradingResult } from '../../types/exam';
+import { StudentSubmission } from '../../types/exam';
+import { supabaseConfigured } from '../../services/supabase';
 import {
   formatPassageReference,
   getCategoryMeta,
@@ -15,22 +16,41 @@ import {
   X,
   Award,
   Filter,
-  Sparkles
+  Sparkles,
+  RefreshCw,
+  Cloud,
+  CloudOff,
+  Eraser
 } from 'lucide-react';
 
 interface ScoreAnalyticsProps {
   submissions: StudentSubmission[];
-  onDeleteSubmission?: (id: string) => void;
+  onDeleteSubmission?: (id: string) => Promise<void> | void;
+  onDeleteAllSubmissions?: () => Promise<void> | void;
+  onClearLocalData?: () => Promise<void> | void;
+  onRefreshData?: () => Promise<void> | void;
 }
 
 export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
   submissions,
   onDeleteSubmission,
+  onDeleteAllSubmissions,
+  onClearLocalData,
+  onRefreshData,
 }) => {
   const [selectedMode, setSelectedMode] = useState<string>('all');
   const [searchName, setSearchName] = useState<string>('');
   const [activeModalSub, setActiveModalSub] = useState<StudentSubmission | null>(null);
   const [deleteSubmissionTarget, setDeleteSubmissionTarget] = useState<StudentSubmission | null>(null);
+  const [isDeletingSubmission, setIsDeletingSubmission] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
+  const [isDeletingAll, setIsDeletingAll] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
+  const [showClearLocalModal, setShowClearLocalModal] = useState(false);
+  const [isClearingLocal, setIsClearingLocal] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // 필터링된 제출 데이터
   const filteredSubmissions = submissions.filter((sub) => {
@@ -82,6 +102,81 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
           <div className="text-2xl sm:text-3xl font-black text-slate-900">
             {highScorersRate}% <span className="text-sm font-semibold text-slate-500">({highScorersCount}명)</span>
           </div>
+        </div>
+      </div>
+
+      {/* Cloud Sync & Data Management Toolbar */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          {supabaseConfigured ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Supabase 클라우드 실시간 연동됨</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              <CloudOff className="w-3.5 h-3.5" />
+              <span>로컬 저장 모드</span>
+            </span>
+          )}
+          {statusNotice && (
+            <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg">
+              {statusNotice}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {onRefreshData && (
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={async () => {
+                if (isRefreshing) return;
+                setStatusNotice(null);
+                setIsRefreshing(true);
+                try {
+                  await onRefreshData();
+                  setStatusNotice('클라우드 최신 데이터로 새로고침했습니다.');
+                } finally {
+                  setIsRefreshing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>새로고침</span>
+            </button>
+          )}
+
+          {onClearLocalData && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusNotice(null);
+                setShowClearLocalModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-800 transition-colors cursor-pointer"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>로컬 데이터 초기화</span>
+            </button>
+          )}
+
+          {onDeleteAllSubmissions && (
+            <button
+              type="button"
+              disabled={submissions.length === 0}
+              onClick={() => {
+                setDeleteAllError(null);
+                setShowDeleteAllModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-rose-700 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>전체 응시 기록 삭제</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -210,7 +305,10 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                         {onDeleteSubmission && (
                           <button
                             type="button"
-                            onClick={() => setDeleteSubmissionTarget(sub)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteSubmissionTarget(sub);
+                            }}
                             className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
                             title="기록 삭제"
                           >
@@ -327,25 +425,134 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
             <h3 className="font-black text-lg text-slate-900">응시 기록을 삭제할까요?</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              {deleteSubmissionTarget.studentName} 학생의 <strong>{deleteSubmissionTarget.totalScore}점</strong> 기록이 목록에서 제거됩니다.
+              {deleteSubmissionTarget.studentName} 학생의 <strong>{deleteSubmissionTarget.totalScore}점</strong> 기록이 클라우드와 목록에서 제거됩니다.
             </p>
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-left leading-relaxed">
+                {deleteError}
+              </div>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setDeleteSubmissionTarget(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+                disabled={isDeletingSubmission}
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteSubmissionTarget(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
               >
                 취소
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteSubmission?.(deleteSubmissionTarget.id);
-                  setDeleteSubmissionTarget(null);
+                disabled={isDeletingSubmission}
+                onClick={async () => {
+                  if (isDeletingSubmission) return;
+                  setDeleteError(null);
+                  setIsDeletingSubmission(true);
+                  try {
+                    await onDeleteSubmission?.(deleteSubmissionTarget.id);
+                    setDeleteSubmissionTarget(null);
+                    setStatusNotice('응시 기록이 클라우드에서 삭제되었습니다.');
+                  } catch (err: any) {
+                    setDeleteError(err?.message || '응시 기록 삭제 중 오류가 발생했습니다.');
+                  } finally {
+                    setIsDeletingSubmission(false);
+                  }
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
               >
-                삭제하기
+                {isDeletingSubmission ? '삭제 중...' : '삭제하기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteAllModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">전체 응시 기록을 삭제할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              클라우드(Supabase)와 현재 기기에 저장된 <strong>{submissions.length}건</strong>의 학생 응시 기록이 모두 삭제되며 복구할 수 없습니다.
+            </p>
+            {deleteAllError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-left leading-relaxed">
+                {deleteAllError}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={isDeletingAll}
+                onClick={() => {
+                  setDeleteAllError(null);
+                  setShowDeleteAllModal(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAll}
+                onClick={async () => {
+                  if (isDeletingAll) return;
+                  setDeleteAllError(null);
+                  setIsDeletingAll(true);
+                  try {
+                    await onDeleteAllSubmissions?.();
+                    setShowDeleteAllModal(false);
+                    setStatusNotice('전체 응시 기록을 클라우드에서 삭제했습니다.');
+                  } catch (err: any) {
+                    setDeleteAllError(err?.message || '전체 삭제 중 오류가 발생했습니다.');
+                  } finally {
+                    setIsDeletingAll(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {isDeletingAll ? '전체 삭제 중...' : '모두 삭제하기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showClearLocalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">브라우저 로컬 데이터를 초기화할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              현재 브라우저에 남아 있는 로컬 캐시(응시 기록·문제 세트·오답 캐시·임시 저장)를 모두 지우고, 클라우드(Supabase) 데이터만 다시 불러옵니다.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={isClearingLocal}
+                onClick={() => setShowClearLocalModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isClearingLocal}
+                onClick={async () => {
+                  if (isClearingLocal) return;
+                  setIsClearingLocal(true);
+                  try {
+                    await onClearLocalData?.();
+                    setShowClearLocalModal(false);
+                    setStatusNotice('로컬 캐시를 모두 지우고 클라우드 데이터를 다시 불러왔습니다.');
+                  } finally {
+                    setIsClearingLocal(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {isClearingLocal ? '초기화 중...' : '로컬 초기화'}
               </button>
             </div>
           </div>
