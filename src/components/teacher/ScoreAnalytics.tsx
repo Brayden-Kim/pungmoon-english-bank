@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StudentSubmission } from '../../types/exam';
+import { StudentProgressRecord, StudentSubmission } from '../../types/exam';
 import { supabaseConfigured } from '../../services/supabase';
 import {
   formatPassageReference,
@@ -20,21 +20,28 @@ import {
   RefreshCw,
   Cloud,
   CloudOff,
-  Eraser
+  Eraser,
+  Flame
 } from 'lucide-react';
 
 interface ScoreAnalyticsProps {
   submissions: StudentSubmission[];
+  studentProgressList?: StudentProgressRecord[];
   onDeleteSubmission?: (id: string) => Promise<void> | void;
   onDeleteAllSubmissions?: () => Promise<void> | void;
+  onDeleteStudentProgress?: (studentKey: string, studentName?: string) => Promise<void> | void;
+  onDeleteAllStudentProgress?: () => Promise<void> | void;
   onClearLocalData?: () => Promise<void> | void;
   onRefreshData?: () => Promise<void> | void;
 }
 
 export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
   submissions,
+  studentProgressList = [],
   onDeleteSubmission,
   onDeleteAllSubmissions,
+  onDeleteStudentProgress,
+  onDeleteAllStudentProgress,
   onClearLocalData,
   onRefreshData,
 }) => {
@@ -50,6 +57,12 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
   const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
   const [showClearLocalModal, setShowClearLocalModal] = useState(false);
   const [isClearingLocal, setIsClearingLocal] = useState(false);
+  const [deleteProgressTarget, setDeleteProgressTarget] = useState<StudentProgressRecord | null>(null);
+  const [isDeletingProgress, setIsDeletingProgress] = useState(false);
+  const [deleteProgressError, setDeleteProgressError] = useState<string | null>(null);
+  const [showDeleteAllProgressModal, setShowDeleteAllProgressModal] = useState(false);
+  const [isDeletingAllProgress, setIsDeletingAllProgress] = useState(false);
+  const [deleteAllProgressError, setDeleteAllProgressError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // 필터링된 제출 데이터
@@ -206,6 +219,83 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
           />
         </div>
       </div>
+
+      {/* Cloud Incorrect Vault Management */}
+      {(onDeleteStudentProgress || onDeleteAllStudentProgress) && (
+        <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                <Flame className="w-4 h-4 text-rose-600" />
+                <span>학생별 클라우드 오답 보관함 관리 ({studentProgressList.length}명)</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                학생 이름으로 로그인 시 자동으로 불러오는 클라우드 오답 보관함입니다. 여기서 초기화하면 모든 기기에서 오답이 비워집니다.
+              </p>
+            </div>
+            {onDeleteAllStudentProgress && studentProgressList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteAllProgressError(null);
+                  setShowDeleteAllProgressModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>전체 오답 보관함 초기화</span>
+              </button>
+            )}
+          </div>
+
+          {studentProgressList.length === 0 ? (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-xs text-slate-500">
+              클라우드에 대기 중인 학생 오답 보관함이 없습니다.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {studentProgressList.map((item) => (
+                <div
+                  key={item.studentKey}
+                  className="p-3.5 rounded-2xl border border-rose-200/80 bg-rose-50/30 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-900 truncate">
+                      {item.studentName}
+                    </div>
+                    <div className="text-xs text-rose-700 font-bold mt-0.5">
+                      {item.incorrectCount}문제 미정복
+                    </div>
+                    {item.updatedAt && (
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {new Date(item.updatedAt).toLocaleString('ko-KR', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {onDeleteStudentProgress && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteProgressError(null);
+                        setDeleteProgressTarget(item);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-100 border border-rose-200 text-xs font-bold text-rose-700 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>오답 초기화</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Submissions Table */}
       <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
@@ -553,6 +643,106 @@ export const ScoreAnalytics: React.FC<ScoreAnalyticsProps> = ({
                 className="flex-1 py-2.5 rounded-xl bg-amber-600 text-white text-xs font-bold disabled:opacity-60"
               >
                 {isClearingLocal ? '초기화 중...' : '로컬 초기화'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteProgressTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">학생 오답 보관함을 초기화할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              <strong className="text-slate-800">{deleteProgressTarget.studentName}</strong> 학생의 클라우드 오답 보관함(<strong>{deleteProgressTarget.incorrectCount}문제</strong>)이 모든 기기에서 초기화됩니다.
+            </p>
+            {deleteProgressError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-left leading-relaxed">
+                {deleteProgressError}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={isDeletingProgress}
+                onClick={() => {
+                  setDeleteProgressError(null);
+                  setDeleteProgressTarget(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingProgress}
+                onClick={async () => {
+                  if (isDeletingProgress) return;
+                  setDeleteProgressError(null);
+                  setIsDeletingProgress(true);
+                  try {
+                    await onDeleteStudentProgress?.(deleteProgressTarget.studentKey, deleteProgressTarget.studentName);
+                    setDeleteProgressTarget(null);
+                    setStatusNotice(`${deleteProgressTarget.studentName} 학생의 오답 보관함을 클라우드에서 초기화했습니다.`);
+                  } catch (err: any) {
+                    setDeleteProgressError(err?.message || '오답 보관함 초기화 중 오류가 발생했습니다.');
+                  } finally {
+                    setIsDeletingProgress(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {isDeletingProgress ? '초기화 중...' : '오답 초기화'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteAllProgressModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h3 className="font-black text-lg text-slate-900">전체 오답 보관함을 초기화할까요?</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              클라우드(Supabase)에 저장된 <strong>{studentProgressList.length}명</strong>의 오답 보관함 데이터가 모두 삭제됩니다.
+            </p>
+            {deleteAllProgressError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-left leading-relaxed">
+                {deleteAllProgressError}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={isDeletingAllProgress}
+                onClick={() => {
+                  setDeleteAllProgressError(null);
+                  setShowDeleteAllProgressModal(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAllProgress}
+                onClick={async () => {
+                  if (isDeletingAllProgress) return;
+                  setDeleteAllProgressError(null);
+                  setIsDeletingAllProgress(true);
+                  try {
+                    await onDeleteAllStudentProgress?.();
+                    setShowDeleteAllProgressModal(false);
+                    setStatusNotice('전체 학생 오답 보관함을 클라우드에서 초기화했습니다.');
+                  } catch (err: any) {
+                    setDeleteAllProgressError(err?.message || '전체 오답 초기화 중 오류가 발생했습니다.');
+                  } finally {
+                    setIsDeletingAllProgress(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {isDeletingAllProgress ? '초기화 중...' : '모두 초기화'}
               </button>
             </div>
           </div>

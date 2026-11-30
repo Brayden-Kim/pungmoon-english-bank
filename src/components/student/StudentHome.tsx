@@ -720,7 +720,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                             key={item.ref}
                             className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200"
                           >
-                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${meta.badgeClass}`}>
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${meta.badgeClass}`}>
                               {meta.label}
                             </span>
                             <span>{item.ref}</span>

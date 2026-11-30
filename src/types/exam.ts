@@ -71,3 +71,10 @@ export interface StudentSubmission {
   totalQuestions: number;
   questionResults: QuestionGradingResult[];
 }
+
+export interface StudentProgressRecord {
+  studentKey: string;
+  studentName: string;
+  incorrectCount: number;
+  updatedAt: string;
+}

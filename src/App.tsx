@@ -7,7 +7,7 @@ import { ExamResult } from './components/student/ExamResult';
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { storage } from './services/storage';
 import { supabaseConfigured } from './services/supabase';
-import { ExamSet, Question, StudentSubmission } from './types/exam';
+import { ExamSet, Question, StudentProgressRecord, StudentSubmission } from './types/exam';
 
 export const App: React.FC = () => {
   const [currentMode, setCurrentMode] = useState<'student' | 'teacher'>('student');
@@ -20,6 +20,7 @@ export const App: React.FC = () => {
   const [examSets, setExamSets] = useState<ExamSet[]>([]);
   const [allQuestions, setAllQuestions] = useState<Question[]>([]);
   const [submissions, setSubmissions] = useState<StudentSubmission[]>([]);
+  const [studentProgressList, setStudentProgressList] = useState<StudentProgressRecord[]>([]);
 
   // 학생 모드 네비게이션 상태 ('home' | 'exam' | 'result')
   const [studentView, setStudentView] = useState<'home' | 'exam' | 'result'>('home');
@@ -35,15 +36,17 @@ export const App: React.FC = () => {
 
   // 데이터 로드
   const loadData = async () => {
-    const [loadedSets, loadedSubmissions] = await Promise.all([
+    const [loadedSets, loadedSubmissions, loadedProgress] = await Promise.all([
       storage.getExamSets(),
       storage.getSubmissions(),
+      storage.getAllStudentProgress(),
     ]);
     const loadedQuestions = storage.extractQuestionsFromSets(loadedSets);
 
     setExamSets(loadedSets);
     setAllQuestions(loadedQuestions);
     setSubmissions(loadedSubmissions);
+    setStudentProgressList(loadedProgress);
   };
 
   useEffect(() => {
@@ -210,6 +213,18 @@ export const App: React.FC = () => {
     await loadData();
   };
 
+  // 학생 오답 보관함 개별 삭제 (선생님 모드)
+  const handleDeleteStudentProgress = async (studentKey: string, studentName?: string) => {
+    await storage.deleteStudentProgress(studentKey, studentName);
+    await loadData();
+  };
+
+  // 학생 오답 보관함 전체 삭제 (선생님 모드)
+  const handleDeleteAllStudentProgress = async () => {
+    await storage.deleteAllStudentProgress();
+    await loadData();
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <Header
@@ -224,10 +239,13 @@ export const App: React.FC = () => {
             examSets={examSets}
             allQuestions={allQuestions}
             submissions={submissions}
+            studentProgressList={studentProgressList}
             onRegisterExamSet={handleRegisterExamSet}
             onDeleteExamSet={handleDeleteExamSet}
             onDeleteSubmission={handleDeleteSubmission}
             onDeleteAllSubmissions={handleDeleteAllSubmissions}
+            onDeleteStudentProgress={handleDeleteStudentProgress}
+            onDeleteAllStudentProgress={handleDeleteAllStudentProgress}
             onClearLocalData={handleClearLocalData}
             onRefreshData={loadData}
           />

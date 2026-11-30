@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExamSet, StudentSubmission, Question } from '../../types/exam';
+import { ExamSet, StudentSubmission, StudentProgressRecord, Question } from '../../types/exam';
 import { JsonUploader } from './JsonUploader';
 import { ScoreAnalytics } from './ScoreAnalytics';
 import { 
@@ -18,10 +18,13 @@ interface TeacherDashboardProps {
   examSets: ExamSet[];
   allQuestions: Question[];
   submissions: StudentSubmission[];
+  studentProgressList?: StudentProgressRecord[];
   onRegisterExamSet: (newSet: ExamSet) => Promise<void> | void;
   onDeleteExamSet: (id: string) => Promise<void> | void;
   onDeleteSubmission: (id: string) => Promise<void> | void;
   onDeleteAllSubmissions?: () => Promise<void> | void;
+  onDeleteStudentProgress?: (studentKey: string, studentName?: string) => Promise<void> | void;
+  onDeleteAllStudentProgress?: () => Promise<void> | void;
   onClearLocalData?: () => Promise<void> | void;
   onRefreshData?: () => Promise<void> | void;
 }
@@ -30,10 +33,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   examSets,
   allQuestions,
   submissions,
+  studentProgressList = [],
   onRegisterExamSet,
   onDeleteExamSet,
   onDeleteSubmission,
   onDeleteAllSubmissions,
+  onDeleteStudentProgress,
+  onDeleteAllStudentProgress,
   onClearLocalData,
   onRefreshData,
 }) => {
@@ -249,8 +255,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {activeTab === 'analytics' && (
         <ScoreAnalytics
           submissions={submissions}
+          studentProgressList={studentProgressList}
           onDeleteSubmission={onDeleteSubmission}
           onDeleteAllSubmissions={onDeleteAllSubmissions}
+          onDeleteStudentProgress={onDeleteStudentProgress}
+          onDeleteAllStudentProgress={onDeleteAllStudentProgress}
           onClearLocalData={onClearLocalData}
           onRefreshData={onRefreshData}
         />

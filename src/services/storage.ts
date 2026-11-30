@@ -1,4 +1,4 @@
-import { ExamSet, Question, StudentSubmission } from '../types/exam';
+import { ExamSet, Question, StudentProgressRecord, StudentSubmission } from '../types/exam';
 import { parseAndValidateExamJson } from '../utils/jsonValidator';
 import { supabase, supabaseConfigured } from './supabase';
 
@@ -396,6 +396,113 @@ class LocalStorageService {
       updated_at: new Date().toISOString(),
     }, { onConflict: 'student_key' });
     if (error) console.error('Failed to save student progress:', error);
+  }
+
+  async getAllStudentProgress(): Promise<StudentProgressRecord[]> {
+    if (supabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('student_progress_v2')
+        .select('student_key, student_name, incorrect_questions, updated_at')
+        .order('updated_at', { ascending: false });
+
+      if (!error && data) {
+        return data
+          .filter((row: any) => Array.isArray(row.incorrect_questions) && row.incorrect_questions.length > 0)
+          .map((row: any) => ({
+            studentKey: String(row.student_key),
+            studentName: String(row.student_name || row.student_key),
+            incorrectCount: row.incorrect_questions.length,
+            updatedAt: String(row.updated_at || ''),
+          }));
+      }
+      if (error) {
+        console.error('Failed to load cloud student progress list:', error);
+      }
+    }
+
+    const localList: StudentProgressRecord[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(STORAGE_KEYS.INCORRECT_VAULT_PREFIX)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const name = key.slice(STORAGE_KEYS.INCORRECT_VAULT_PREFIX.length);
+          localList.push({
+            studentKey: this.getStudentKey(name),
+            studentName: name,
+            incorrectCount: parsed.length,
+            updatedAt: '',
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return localList;
+  }
+
+  async deleteStudentProgress(studentKey: string, studentName?: string): Promise<void> {
+    if (supabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('student_progress_v2')
+        .delete()
+        .eq('student_key', studentKey);
+      if (error) {
+        console.error('Failed to delete cloud student progress:', error);
+        throw new Error(`클라우드(Supabase) 오답 보관함 초기화 실패: ${error.message}`);
+      }
+    }
+
+    try {
+      if (studentName) {
+        localStorage.removeItem(this.getVaultKey(studentName));
+      }
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(STORAGE_KEYS.INCORRECT_VAULT_PREFIX)) continue;
+        const suffix = key.slice(STORAGE_KEYS.INCORRECT_VAULT_PREFIX.length);
+        if (this.getStudentKey(suffix) === studentKey) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async deleteAllStudentProgress(): Promise<void> {
+    if (supabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('student_progress_v2')
+        .delete()
+        .neq('student_key', '');
+      if (error) {
+        console.error('Failed to delete all cloud student progress:', error);
+        throw new Error(`클라우드(Supabase) 전체 오답 보관함 초기화 실패: ${error.message}`);
+      }
+    }
+
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(STORAGE_KEYS.INCORRECT_VAULT_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   // ================= SUBMISSIONS =================
