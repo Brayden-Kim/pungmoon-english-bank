@@ -20,7 +20,8 @@ import {
   ShieldCheck,
   FileQuestion,
   Hash,
-  BookOpen
+  BookOpen,
+  CheckCircle2
 } from 'lucide-react';
 
 interface StudentHomeProps {
@@ -64,6 +65,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
   // 출제 영역 및 단원(과) 선택
   const [selectedCategory, setSelectedCategory] = useState<'all' | QuestionCategory>('all');
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+  const [excludeCorrect, setExcludeCorrect] = useState(true);
 
   // 문항 수 선택: 프리셋(5, 10, 20, 30, 'all') 또는 학생 직접 입력 숫자
   const [selectedCountPreset, setSelectedCountPreset] = useState<number | 'all' | 'custom'>(10);
@@ -72,11 +74,14 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
   // 오답 보관함 상태 및 영역 필터
   const [incorrectList, setIncorrectList] = useState<Question[]>([]);
   const [vaultCategory, setVaultCategory] = useState<'all' | QuestionCategory>('all');
-  const studentSubmissions = submissions.filter(
-    (submission) =>
-      submission.studentName.trim().replace(/\s+/g, '').toLowerCase()
-      === studentName.trim().replace(/\s+/g, '').toLowerCase(),
-  );
+  const normalizedName = nameInput.trim().replace(/\s+/g, '').toLowerCase();
+  const studentSubmissions = useMemo(() => {
+    if (!normalizedName) return [];
+    return submissions.filter(
+      (submission) =>
+        submission.studentName.trim().replace(/\s+/g, '').toLowerCase() === normalizedName,
+    );
+  }, [submissions, normalizedName]);
 
   // 학생 이름에 따른 오답 보관함 로드
   useEffect(() => {
@@ -135,6 +140,31 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
     return categoryQuestions.filter((q) => unitSet.has((q.unit || '기타').trim()));
   }, [categoryQuestions, validSelectedUnits]);
 
+  // 해당 학생이 이미 맞힌 문항 ID 집합 (현재 오답 보관함에 있는 문항은 제외)
+  const masteredQuestionIds = useMemo(() => {
+    const mastered = new Set<string>();
+    if (!normalizedName) return mastered;
+    const incorrectIds = new Set(incorrectList.map((q) => q.id));
+    for (const sub of studentSubmissions) {
+      for (const qr of sub.questionResults || []) {
+        if (qr.isCorrect && qr.questionId && !incorrectIds.has(qr.questionId)) {
+          mastered.add(qr.questionId);
+        }
+      }
+    }
+    return mastered;
+  }, [normalizedName, studentSubmissions, incorrectList]);
+
+  const masteredInScopeCount = useMemo(
+    () => filteredQuestions.filter((q) => masteredQuestionIds.has(q.id)).length,
+    [filteredQuestions, masteredQuestionIds],
+  );
+
+  const eligibleShuffleQuestions = useMemo(() => {
+    if (!excludeCorrect || masteredQuestionIds.size === 0) return filteredQuestions;
+    return filteredQuestions.filter((q) => !masteredQuestionIds.has(q.id));
+  }, [filteredQuestions, excludeCorrect, masteredQuestionIds]);
+
   // 오답 보관함 영역별 필터 & 지문 번호 요약
   const vaultCategoryCounts = useMemo(() => {
     const counts: Record<'all' | QuestionCategory, number> = {
@@ -179,7 +209,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
 
   // 최종 출제할 문항 수 계산
   const getResolvedQuestionCount = (): number => {
-    const totalAvailable = filteredQuestions.length;
+    const totalAvailable = eligibleShuffleQuestions.length;
     if (totalAvailable === 0) return 0;
 
     if (selectedCountPreset === 'all') {
@@ -213,13 +243,18 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
       return;
     }
 
+    if (eligibleShuffleQuestions.length === 0) {
+      alert('선택한 범위의 모든 문제를 이미 맞혔습니다! 복습하려면 "맞힌 문제 포함"을 선택해 주세요.');
+      return;
+    }
+
     const resolvedCount = getResolvedQuestionCount();
     if (resolvedCount <= 0) {
       alert('출제할 문항 수를 올바르게 입력해 주세요.');
       return;
     }
 
-    const shuffled = shuffleArray(filteredQuestions);
+    const shuffled = shuffleArray(eligibleShuffleQuestions);
     const selectedQuestions = shuffled.slice(0, resolvedCount);
     const scopeLabel =
       selectedCategory === 'all'
@@ -405,7 +440,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                   <span>출제 영역 선택</span>
                 </label>
                 <span className="text-xs font-semibold text-blue-700">
-                  출제 가능 <strong>{filteredQuestions.length}</strong>문항
+                  출제 가능 <strong>{eligibleShuffleQuestions.length}</strong>문항
                 </span>
               </div>
 
@@ -511,6 +546,49 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                   선택한 영역({selectedCategory === 'all' ? '전체' : getCategoryMeta(selectedCategory).label})에 아직 등록된 문제가 없습니다.
                 </div>
               )}
+
+              {filteredQuestions.length > 0 && masteredInScopeCount > 0 && (
+                <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                  excludeCorrect
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${excludeCorrect ? 'text-emerald-600' : 'text-slate-400'}`} />
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-snug">
+                      {excludeCorrect
+                        ? `이미 맞힌 ${masteredInScopeCount}문제 자동 제외 (전체 ${filteredQuestions.length}제 중 ${eligibleShuffleQuestions.length}제 남음)`
+                        : `이미 맞힌 ${masteredInScopeCount}문제를 포함해 전체 ${filteredQuestions.length}제로 복습 중`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExcludeCorrect((prev) => !prev)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 transition-colors cursor-pointer ${
+                      excludeCorrect
+                        ? 'bg-white text-slate-700 border-emerald-300 hover:bg-emerald-100'
+                        : 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                    }`}
+                  >
+                    {excludeCorrect ? '맞힌 문제 포함' : '맞힌 문제 제외'}
+                  </button>
+                </div>
+              )}
+
+              {filteredQuestions.length > 0 && excludeCorrect && eligibleShuffleQuestions.length === 0 && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
+                  <div className="text-sm font-black text-emerald-800">
+                    🎉 선택한 범위의 모든 문제({filteredQuestions.length}제)를 이미 다 맞혔습니다!
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExcludeCorrect(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    맞힌 문제 포함해서 다시 복습하기
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Question Count Selection & Custom Input */}
@@ -550,7 +628,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                       : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  전체 ({filteredQuestions.length})
+                  전체 ({eligibleShuffleQuestions.length})
                 </button>
               </div>
 
@@ -571,7 +649,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                     <input
                       type="number"
                       min={1}
-                      max={Math.max(1, filteredQuestions.length)}
+                      max={Math.max(1, eligibleShuffleQuestions.length)}
                       value={customCountInput}
                       onFocus={() => setSelectedCountPreset('custom')}
                       onChange={(e) => {
@@ -590,7 +668,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
           <div className="pt-4 border-t border-slate-100">
             <button
               type="button"
-              disabled={!hasQuestions || filteredQuestions.length === 0}
+              disabled={!hasQuestions || eligibleShuffleQuestions.length === 0}
               onClick={handleStartShuffle}
               className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:pointer-events-none text-white font-bold text-sm sm:text-base shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -598,7 +676,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
             <div className="text-center text-[11px] text-slate-400 mt-2">
-              선택 범위 {filteredQuestions.length}문제 중 {currentResolvedCount}문제가 무작위 순서로 출제됩니다
+              출제 가능 {eligibleShuffleQuestions.length}문제 중 {currentResolvedCount}문제가 무작위 순서로 출제됩니다
             </div>
           </div>
         </div>
